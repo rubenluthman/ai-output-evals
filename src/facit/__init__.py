@@ -1,3 +1,3 @@
 """facit: deterministic scorers, a command runner and a baseline diff for AI output."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

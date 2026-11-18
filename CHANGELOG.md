@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-18
+
+- The money cap now holds when Inspect runs `facit_cases` directly: each run reserves its estimate before it starts. `--paid` with a free provider is refused.
+- `facit compare` lists runs that failed instead of hiding them, and fails when any exist.
+- A `null` field reads as missing, and an unsupported `language` names its case file.
+
 ## [0.1.0] - 2026-11-18
 
 - Added seven deterministic scorers for English and Swedish: domain terms, source grounding, unsupported numbers, names and acronyms, `?` answers, citation validity, and structure counts.

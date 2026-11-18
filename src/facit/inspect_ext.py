@@ -29,17 +29,21 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
             state.metadata["skipped"] = "cost cap reached"
             state.completed = True
             return state
-        with tempfile.TemporaryDirectory(prefix="facit-") as d:
-            out_dir = Path(d)
-            run_env = {**env, "FACIT_CONDITION": state.metadata.get("condition", "")}
-            try:
-                result = await subprocess(
-                    build_argv(template, folder.path, out_dir), env=run_env, timeout=timeout, capture_output=True
-                )
-                code, err = result.returncode, result.stderr[-500:]
-            except TimeoutError:
-                code, err = -1, "timed out"
-            collected = collect_output(out_dir)
+        try:
+            with tempfile.TemporaryDirectory(prefix="facit-") as d:
+                out_dir = Path(d)
+                run_env = {**env, "FACIT_CONDITION": state.metadata.get("condition", "")}
+                try:
+                    result = await subprocess(
+                        build_argv(template, folder.path, out_dir), env=run_env, timeout=timeout, capture_output=True
+                    )
+                    code, err = result.returncode, result.stderr[-500:]
+                except TimeoutError:
+                    code, err = -1, "timed out"
+                collected = collect_output(out_dir)
+        except BaseException:
+            ledger.release()
+            raise
         ledger.record(collected.meta)
         error = collected.error if code == 0 else f"exit {code}: {err}"
         if code == 0 and collected.error:
@@ -90,7 +94,10 @@ def facit_cases(
     if not folders:
         raise ValueError(f"no case.json found under {cases}")
     plan = None
-    if provider != "replay" and guard.get_provider(provider).kind == "paid":
+    kind = guard.get_provider(provider).kind
+    if kind != "paid" and max_cost:
+        raise guard.GuardError(f"provider {provider!r} is {kind}, not paid; drop the cost cap and --paid")
+    if kind == "paid":
         plan = guard.plan_paid(
             provider,
             model,

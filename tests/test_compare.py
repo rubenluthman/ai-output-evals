@@ -105,3 +105,14 @@ def test_report_text_lists_only_changes():
 def test_wrong_files_are_refused():
     with pytest.raises(CompareError):
         compare({}, {})
+
+
+def test_errored_rows_are_reported_beside_the_averages():
+    bad = row("b", 2, None, None)
+    bad["scores"] = {}
+    bad["error"] = "exit 1: boom"
+    now = run([row("a", 1, 0.9, 1.0), row("a", 2, 0.9, 1.0), row("b", 1, 1.0, 0.0), bad])
+    r = compare(now, make_baseline(BASE_RUN))
+    assert [(e["case"], e["repeat"], e["error"]) for e in r.errors] == [("b", 2, "exit 1: boom")]
+    assert not r.ok
+    assert "ERROR" in r.text() and "b" in r.text() and "exit 1: boom" in r.text()

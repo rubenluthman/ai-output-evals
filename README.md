@@ -116,7 +116,7 @@ By default every API-key-like environment variable (`*_API_KEY`, `*_TOKEN`, `*SE
 facit run cases/ --cmd "my-program {case} {out}" --paid anthropic --model claude-sonnet-5-5 --max-cost 2.00
 ```
 
-It prints a rough estimate from a dated price table (`facit prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The cap is checked between runs, so a single run can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
+It prints a rough estimate from a dated price table (`facit prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
 
 ## Using the `inspect` command
 

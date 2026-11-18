@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, guard
-from .compare import CompareError, compare, load_json, make_baseline
+from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
 from .runner import find_cases, load_case
 from .scorers import Output, round6, score_all
@@ -24,6 +24,15 @@ def _cmd_run(a: argparse.Namespace) -> int:
         print("facit run needs Inspect AI: pip install 'facit-eval[inspect]'", file=sys.stderr)
         return 2
     provider = a.paid or a.provider
+    if a.paid:
+        try:
+            kind = guard.get_provider(a.paid).kind
+        except KeyError as e:
+            print(f"refused: {e.args[0]}", file=sys.stderr)
+            return 3
+        if kind != "paid":
+            print(f"refused: provider {a.paid!r} is {kind}, not paid; drop --paid", file=sys.stderr)
+            return 3
     try:
         task = facit_cases(
             cases=a.cases,
@@ -57,7 +66,7 @@ def _cmd_run(a: argparse.Namespace) -> int:
 def _cmd_score(a: argparse.Namespace) -> int:
     folder = load_case(a.case)
     raw = json.loads(Path(a.output).read_text(encoding="utf-8"))
-    results = score_all(folder.case, Output(raw.get("note", ""), raw.get("answers", [])))
+    results = score_all(folder.case, Output(raw.get("note") or "", list(raw.get("answers") or [])))
     for n, r in results.items():
         v = "skipped" if r.value is None else f"{round6(r.value):g}"
         print(f"{n} (v{r.version}): {v}")
@@ -68,10 +77,13 @@ def _cmd_score(a: argparse.Namespace) -> int:
 
 def _cmd_baseline(a: argparse.Namespace) -> int:
     try:
-        base = make_baseline(load_json(a.run))
+        run = load_json(a.run)
+        base = make_baseline(run)
     except CompareError as e:
         print(e, file=sys.stderr)
         return 2
+    for e in error_rows(run["rows"]):
+        print(f"warning: {e['case']} repeat {e['repeat']} failed and is left out: {e['error']}", file=sys.stderr)
     Path(a.output).write_text(json.dumps(base, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"baseline with {len(base['entries'])} entries written to {a.output}")
     return 0

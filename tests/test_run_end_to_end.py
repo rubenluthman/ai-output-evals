@@ -130,3 +130,54 @@ def test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap(tmp_pa
     assert len(done) == 1 and len(skipped) == 5  # paid runs go one at a time, so the cap stops the rest
     assert all(r["provenance"]["provider"] == "anthropic" for r in done)
     assert code == 1  # skipped rows count as errors
+
+
+def make_case(tmp_path, **fields):
+    case = tmp_path / "case"
+    case.mkdir()
+    (case / "case.json").write_text(json.dumps({"id": "c", "sources": ["s.txt"], **fields}))
+    (case / "s.txt").write_text("Ingmar Bergman")
+    return case
+
+
+@pytest.mark.parametrize("provider", ["local", "replay"])
+def test_paid_flag_with_a_free_provider_is_refused(tmp_path, capsys, provider):
+    code, run = run_cli(tmp_path, "--paid", provider)
+    assert code == 3 and run is None
+    assert "not paid" in capsys.readouterr().err
+
+
+def test_direct_task_refuses_a_cost_cap_on_a_free_provider():
+    from facit import guard
+    from facit.inspect_ext import facit_cases
+
+    with pytest.raises(guard.GuardError, match="not paid"):
+        facit_cases(cases=str(EXAMPLES), cmd="x", provider="local", max_cost=1.0)
+
+
+def test_null_fields_count_as_missing(tmp_path):
+    case = make_case(tmp_path, language=None, terms=None, questions=None, sources=None)
+    from facit.runner import collect_output, load_case
+
+    folder = load_case(case)
+    assert folder.case.language == "en" and folder.case.terms == [] and folder.input_chars == 0
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "output.json").write_text('{"note": null, "answers": null, "meta": null}')
+    got = collect_output(out)
+    assert got.output.note == "" and got.output.answers == [] and got.meta == {} and got.error is None
+
+
+def test_score_command_accepts_null_note(tmp_path, capsys):
+    case = make_case(tmp_path)
+    f = tmp_path / "o.json"
+    f.write_text('{"note": null, "answers": null}')
+    assert cli.main(["score", str(case), str(f)]) == 0
+
+
+def test_unsupported_language_names_the_case_file(tmp_path):
+    from facit.runner import load_case
+
+    case = make_case(tmp_path, language="fr")
+    with pytest.raises(ValueError, match=r"case/case\.json.*'fr'"):
+        load_case(case)

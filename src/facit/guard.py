@@ -149,17 +149,30 @@ class Ledger:
     def __init__(self, plan: PaidPlan | None):
         self.plan = plan
         self.spent = 0.0
+        self.reserved = 0.0  # estimates of runs that started and have not been recorded yet
         self.stopped = False
         self._lock = threading.Lock()
 
     def allow_next(self) -> bool:
+        """Ask to start one run. A yes reserves its estimate until ``record`` or ``release`` settles it,
+        so runs that overlap cannot together pass the cap."""
         if self.plan is None:
             return True
         with self._lock:
             if self.stopped or self.spent + self.plan.est_run_cost > self.plan.max_cost:
                 self.stopped = True
                 return False
+            if self.spent + self.reserved + self.plan.est_run_cost > self.plan.max_cost:
+                return False  # in-flight runs hold the room; this one is skipped, the cap is not yet reached
+            self.reserved += self.plan.est_run_cost
             return True
+
+    def release(self) -> None:
+        """Give back a reservation when a run ended without a recorded cost."""
+        if self.plan is None:
+            return
+        with self._lock:
+            self.reserved = max(0.0, self.reserved - self.plan.est_run_cost)
 
     def record(self, meta: Mapping[str, object] | None) -> float:
         if self.plan is None:
@@ -172,6 +185,7 @@ class Ledger:
         else:
             cost = self.plan.est_run_cost
         with self._lock:
+            self.reserved = max(0.0, self.reserved - self.plan.est_run_cost)
             self.spent += cost
             if self.spent >= self.plan.max_cost:
                 self.stopped = True

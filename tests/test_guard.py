@@ -121,3 +121,22 @@ def test_new_providers_plug_in():
     assert get_provider("local-test").kind == "local"
     env = guard.build_env(PARENT, provider_name="local-test")
     assert "ANTHROPIC_API_KEY" not in env and env["FACIT_PROVIDER"] == "local-test"
+
+
+def test_overlapping_runs_cannot_pass_the_cap_together():
+    # est_run_cost is $0.30 and the cap $1.00: only three runs fit, however many ask before any finishes.
+    p = plan(max_cost=1.0, est_input_tokens=100_000, est_output_tokens=10_000)
+    led = guard.Ledger(p)
+    granted = [led.allow_next() for _ in range(6)]
+    assert granted == [True, True, True, False, False, False]
+    assert not led.stopped  # in-flight runs may still settle below their estimate
+    led.record({"input_tokens": 1000, "output_tokens": 100})  # cheap; frees room
+    assert led.allow_next()
+
+
+def test_release_gives_the_reservation_back():
+    p = plan(max_cost=0.4, est_input_tokens=100_000, est_output_tokens=10_000)
+    led = guard.Ledger(p)
+    assert led.allow_next() and not led.allow_next()
+    led.release()
+    assert led.allow_next()

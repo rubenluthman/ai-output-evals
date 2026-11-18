@@ -26,7 +26,7 @@ init_words() { # fills the words array in this shell, so a missing file stops th
 
 # Each pattern uses a bracket where its own source would otherwise match itself.
 email_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}'
-email_ok_re='(users[.]noreply[.]github[.]com|@example[.](com|org)|noreply@anthropic[.]com)'
+email_ok_re='(users[.]noreply[.]github[.]com|@example[.](com|org)|noreply@anthropic[.]com|noreply@google[.]com)'
 secret_patterns=(
   -e '-----BEGIN ([A-Z]+ )*PRIVATE KEY-----'
   -e 'AKIA[0-9A-Z]{16}'

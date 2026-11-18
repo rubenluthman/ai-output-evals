@@ -33,9 +33,16 @@ _HEADING_MARK = re.compile(r"^\s*#+\s*", re.M)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=\S)|\n+")
 
 
+def stopwords_for(lang: str) -> frozenset[str]:
+    try:
+        return STOPWORDS[lang]
+    except (KeyError, TypeError):
+        raise ValueError(f"unsupported language {lang!r}; supported: {', '.join(sorted(STOPWORDS))}") from None
+
+
 def strip_markup(text: str) -> str:
     """Remove citation markers, list markers, heading marks and emphasis characters."""
-    text = _CITATION.sub(" ", text)
+    text = _CITATION.sub(" ", text or "")
     text = _LIST_MARKER.sub("", text)
     text = _HEADING_MARK.sub("", text)
     return text.replace("*", "").replace("_", " ")
@@ -48,7 +55,7 @@ def sentences(text: str) -> list[str]:
 
 
 def words(text: str) -> list[str]:
-    return _WORD.findall(text)
+    return _WORD.findall(text or "")
 
 
 def is_number(token: str) -> bool:
@@ -57,7 +64,7 @@ def is_number(token: str) -> bool:
 
 def content_words(text: str, lang: str) -> list[str]:
     """Lower-cased words that are not stopwords, not numbers and at least three letters long."""
-    stop = STOPWORDS[lang]
+    stop = stopwords_for(lang)
     return [
         w.lower()
         for w in words(text)

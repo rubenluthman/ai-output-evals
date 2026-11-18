@@ -18,6 +18,7 @@ from typing import Any, Mapping
 
 from . import __version__
 from .scorers import SCORERS, Case, Output
+from .text import STOPWORDS
 
 
 @dataclass
@@ -33,7 +34,7 @@ class CaseFolder:
 
     @property
     def input_chars(self) -> int:
-        return sum(len(self._read(f)) for f in self.data.get("sources", []))
+        return sum(len(self._read(f)) for f in self.data.get("sources") or [])
 
     def _read(self, name: str) -> str:
         return (self.path / name).read_text(encoding="utf-8")
@@ -48,16 +49,21 @@ def load_case(path: str | Path) -> CaseFolder:
     data = json.loads((path / "case.json").read_text(encoding="utf-8"))
     if "id" not in data:
         raise ValueError(f"{path}/case.json has no id")
-    sources = data.get("sources", [])
+    language = data.get("language") or "en"
+    if language not in STOPWORDS:
+        raise ValueError(
+            f"{path}/case.json: unsupported language {language!r}; supported: {', '.join(sorted(STOPWORDS))}"
+        )
+    sources = data.get("sources") or []
     hashed = ["case.json", *sources]
     if data.get("reference"):
         hashed.append(data["reference"])
     case = Case(
-        language=data.get("language", "en"),
+        language=language,
         sources_text="\n".join((path / s).read_text(encoding="utf-8") for s in sources),
         slide_count=data.get("slide_count"),
-        terms=list(data.get("terms", [])),
-        questions=list(data.get("questions", [])),
+        terms=list(data.get("terms") or []),
+        questions=list(data.get("questions") or []),
         expected_structure=data.get("expected_structure"),
     )
     return CaseFolder(path, data, case, {n: sha256_file(path / n) for n in hashed})
@@ -90,8 +96,8 @@ def collect_output(out_dir: Path) -> Collected:
         return Collected(Output(), {}, "program wrote no output.json")
     try:
         raw = json.loads(f.read_text(encoding="utf-8"))
-        out = Output(note=str(raw.get("note", "")), answers=list(raw.get("answers", [])))
-        return Collected(out, dict(raw.get("meta", {})))
+        out = Output(note=str(raw.get("note") or ""), answers=list(raw.get("answers") or []))
+        return Collected(out, dict(raw.get("meta") or {}))
     except (ValueError, TypeError, AttributeError) as e:
         return Collected(Output(), {}, f"output.json is not valid: {e}")
 

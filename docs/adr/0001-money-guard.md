@@ -10,7 +10,7 @@ A paid run is the only way a key reaches a program, and it needs all of these:
 - `--paid <provider>`, `--model` with a price in the dated table in `src/facit/providers.py`, and `--max-cost` greater than zero. A missing piece refuses the run.
 - A rough cost estimate shown first, then a confirmation phrase typed at a terminal. No flag or argument skips it, and a run without a terminal is refused. The confirmation lives in the task constructor, so `inspect eval` cannot bypass it.
 - Only that provider's key is passed on, nothing else from the environment that looks like a key.
-- Cases run one at a time. Before each program starts, the ledger checks that spend so far plus the estimate for one run stays under the cap. After each run it adds the cost from the `input_tokens` and `output_tokens` the program reports, or the full estimate when it reports none. Once spend reaches the cap, the remaining cases are recorded as skipped.
+- Before each program starts, the ledger checks that spend so far, plus the estimates of runs still in progress, plus the estimate for this run stays under the cap, and reserves that estimate. The reservation holds even if cases run in parallel, as they can when Inspect is started directly. `facit run` also runs one case at a time. After each run it adds the cost from the `input_tokens` and `output_tokens` the program reports, or the full estimate when it reports none. Once spend reaches the cap, the remaining cases are recorded as skipped.
 
 Providers have a kind: `replay` (recorded outputs), `local` (a model on this machine) and `paid`. New providers register in code with their key variables and prices. A paid model without a price is refused, never guessed.
 
@@ -24,7 +24,7 @@ An AI that removed this guard "to make runs work" would cost money without anyon
 
 - **Convenience.** Programs that read a key from the environment fail on a normal run. A paid run needs a person at a terminal, so it cannot run unattended in CI.
 - **A hard ceiling.** The cap is checked between runs. One run can overshoot it, and a program that under-reports tokens makes the ledger lag. The estimate is charged when counts are missing, which errs on the safe side.
-- **Parallel paid runs.** Paid runs go one case at a time so the cap holds.
+- **Parallel paid runs.** A run that would not fit beside those in progress is skipped, so parallel paid runs finish fewer cases than the cap allows.
 - **Live prices.** The table is dated and entered by hand. A stale price makes the estimate wrong, so the date is printed with every estimate and an unknown model is refused.
 
 ## Revisit if

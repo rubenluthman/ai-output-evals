@@ -114,3 +114,12 @@ def test_history_scan_checks_messages_authors_and_tags(repo):
 def test_empty_word_list_is_fine(repo):
     (repo / ".git" / "info" / "facit-private-words").write_text("")
     assert run(repo, "--scan").returncode == 0
+
+
+def test_antigravity_trailer_passes_the_message_scan(repo, tmp_path):
+    msg = tmp_path / "trailer.txt"
+    msg.write_text("docs(roadmap): add idea\n\nCo-Authored-By: Antigravity (Gemini) <noreply@" + "google.com>\n")
+    assert run(repo, "--message", str(msg)).returncode == 0
+    other = tmp_path / "other.txt"
+    other.write_text("docs: x\n\nCo-Authored-By: Someone <someone@" + "google.com>\n")
+    assert run(repo, "--message", str(other)).returncode != 0

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,15 @@ def summarise(rows: list[dict[str, Any]]) -> dict[tuple[str, str, str], dict[str
         k: {"mean": statistics.fmean(v), "sd": statistics.stdev(v) if len(v) > 1 else 0.0, "n": len(v)}
         for k, v in groups.items()
     }
+
+
+def error_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows whose program failed. They carry no scores, so the averages leave them out; report them beside."""
+    return [
+        {"condition": r.get("condition", ""), "case": r["case"], "repeat": r.get("repeat"), "error": r["error"]}
+        for r in rows
+        if r.get("error")
+    ]
 
 
 def make_baseline(run: dict[str, Any]) -> dict[str, Any]:
@@ -67,6 +76,7 @@ class Change:
 @dataclass
 class Report:
     changes: list[Change]
+    errors: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def worse(self) -> list[Change]:
@@ -74,7 +84,7 @@ class Report:
 
     @property
     def ok(self) -> bool:
-        return not self.worse
+        return not self.worse and not self.errors
 
     def text(self) -> str:
         lines = []
@@ -88,8 +98,10 @@ class Report:
                 lines.append(
                     f"{c.status.upper():8} {what}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}, noise band {c.band:.4g})"
                 )
+        for e in self.errors:
+            lines.append(f"ERROR    {e['condition'] or '-'} / {e['case']} / repeat {e['repeat']}: {e['error']}")
         same = sum(c.status == "same" for c in self.changes)
-        lines.append(f"{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged")
+        lines.append(f"{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages)")
         return "\n".join(lines)
 
 
@@ -124,7 +136,7 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
         changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status))
     for key in sorted(set(now) - seen):
         changes.append(Change(*key, float("nan"), now[key]["mean"], float("nan"), 0.0, "new"))
-    return Report(changes)
+    return Report(changes, error_rows(run["rows"]))
 
 
 def load_json(path: str | Path) -> dict[str, Any]:

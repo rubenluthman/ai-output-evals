@@ -181,3 +181,37 @@ def test_unsupported_language_names_the_case_file(tmp_path):
     case = make_case(tmp_path, language="fr")
     with pytest.raises(ValueError, match=r"case/case\.json.*'fr'"):
         load_case(case)
+
+
+def test_a_paid_run_that_crashes_is_charged_its_estimate(tmp_path, monkeypatch):
+    from facit import guard
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda _="": "spend 0.01 on anthropic")
+
+    async def crash(*args, **kwargs):
+        raise RuntimeError("run cancelled mid-way")
+
+    monkeypatch.setattr("facit.inspect_ext.subprocess", crash)
+    charged = []
+    record = guard.Ledger.record
+
+    def spy(self, meta):
+        cost = record(self, meta)
+        charged.append((meta, cost))
+        return cost
+
+    monkeypatch.setattr(guard.Ledger, "record", spy)
+    case_root = tmp_path / "cases"
+    case_root.mkdir()
+    make_case(case_root)
+    try:
+        cli.main([
+            "run", str(case_root), "--cmd", REPLAY, "--paid", "anthropic", "--model", "claude-sonnet-5-5",
+            "--max-cost", "0.01", "--est-output-tokens", "400", "--out", str(tmp_path / "run.json"),
+            "--log-dir", str(tmp_path / "l"),
+        ])
+    except Exception:
+        pass  # how Inspect surfaces the crash does not matter here, only what the ledger charged
+    assert charged and charged[0][0] is None and charged[0][1] > 0

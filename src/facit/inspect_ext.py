@@ -42,7 +42,9 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
                     code, err = -1, "timed out"
                 collected = collect_output(out_dir)
         except BaseException:
-            ledger.release()
+            # The program may have spent money before it failed, so charge the estimate as for a run
+            # that reports no tokens (ADR-0001).
+            ledger.record(None)
             raise
         ledger.record(collected.meta)
         error = collected.error if code == 0 else f"exit {code}: {err}"

@@ -154,7 +154,7 @@ class Ledger:
         self._lock = threading.Lock()
 
     def allow_next(self) -> bool:
-        """Ask to start one run. A yes reserves its estimate until ``record`` or ``release`` settles it,
+        """Ask to start one run. A yes reserves its estimate until ``record`` settles it,
         so runs that overlap cannot together pass the cap."""
         if self.plan is None:
             return True
@@ -167,12 +167,6 @@ class Ledger:
             self.reserved += self.plan.est_run_cost
             return True
 
-    def release(self) -> None:
-        """Give back a reservation when a run ended without a recorded cost."""
-        if self.plan is None:
-            return
-        with self._lock:
-            self.reserved = max(0.0, self.reserved - self.plan.est_run_cost)
 
     def record(self, meta: Mapping[str, object] | None) -> float:
         if self.plan is None:

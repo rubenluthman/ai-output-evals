@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-18
+
+- A paid run that fails partway is charged its cost estimate, since the program may already have spent money.
+
 ## [0.1.1] - 2026-11-18
 
 - The money cap now holds when Inspect runs `facit_cases` directly: each run reserves its estimate before it starts. `--paid` with a free provider is refused.

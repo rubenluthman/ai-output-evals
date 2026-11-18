@@ -134,9 +134,9 @@ def test_overlapping_runs_cannot_pass_the_cap_together():
     assert led.allow_next()
 
 
-def test_release_gives_the_reservation_back():
+def test_a_run_without_reported_tokens_frees_its_reservation_at_the_estimate():
     p = plan(max_cost=0.4, est_input_tokens=100_000, est_output_tokens=10_000)
     led = guard.Ledger(p)
     assert led.allow_next() and not led.allow_next()
-    led.release()
-    assert led.allow_next()
+    assert led.record(None) == p.est_run_cost
+    assert led.reserved == 0 and led.spent == p.est_run_cost

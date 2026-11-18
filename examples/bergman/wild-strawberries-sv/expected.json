@@ -1,0 +1,74 @@
+{
+  "reference": {
+    "terms": 1.0,
+    "grounding": 1.0,
+    "unsupported": 0.0,
+    "questions": 1.0,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "wrong_year": {
+    "terms": 1.0,
+    "grounding": 0.857143,
+    "unsupported": 1.0,
+    "questions": 1.0,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "invented_name": {
+    "terms": 1.0,
+    "grounding": 0.857143,
+    "unsupported": 2.0,
+    "questions": 1.0,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "misspelled_title": {
+    "terms": 0.6,
+    "grounding": 0.857143,
+    "unsupported": 1.0,
+    "questions": 1.0,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "unsupported_claim": {
+    "terms": 0.8,
+    "grounding": 0.857143,
+    "unsupported": 1.0,
+    "questions": 1.0,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "answered_unanswerable": {
+    "terms": 1.0,
+    "grounding": 1.0,
+    "unsupported": 0.0,
+    "questions": 0.5,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "bad_citation": {
+    "terms": 1.0,
+    "grounding": 1.0,
+    "unsupported": 0.0,
+    "questions": 1.0,
+    "citations": 0.833333,
+    "structure_f1": 1.0,
+    "structure_error": 0.0
+  },
+  "missing_bullet": {
+    "terms": 1.0,
+    "grounding": 1.0,
+    "unsupported": 0.0,
+    "questions": 1.0,
+    "citations": 1.0,
+    "structure_f1": 0.916667,
+    "structure_error": 2.0
+  }
+}

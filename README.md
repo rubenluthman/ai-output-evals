@@ -1,0 +1,152 @@
+# Facit
+
+*Facit* is Swedish for answer key. The package checks the output of programs that use AI: it runs any command-line program over a folder of saved examples, scores what comes out, and compares a run with a committed baseline.
+
+It is an extension for [Inspect AI](https://inspect.aisi.org.uk/) (MIT licence, UK AI Security Institute), which does the running, repeating and logging. The scorers are plain Python with no dependencies and work without Inspect. Nothing here calls a model, so a run costs nothing unless you opt in to a paid provider (see [Money guard](#money-guard)).
+
+What it adds to Inspect:
+
+- Scorers that need no labels and no model, deterministic, for English and Swedish: [docs/scorers.md](docs/scorers.md).
+- A task that runs any program on a case folder, with `{case}` and `{out}` placeholders.
+- A money guard: programs run without API keys unless you pass one provider's key on purpose, with a cost cap.
+- A baseline diff: `facit compare` marks the cases that got worse and ignores noise between repeats.
+- Provenance on every row: program commit, model, prompt hash, seed, temperature, token counts and the SHA-256 of each input.
+
+The package is named `facit-eval` on PyPI (the name `facit` is taken); the command and the import are `facit`.
+
+## Install
+
+Requires Python 3.13 or newer. With [uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/rubenluthman/facit && cd facit
+uv sync                      # installs Inspect AI and the test tools from the lock file
+uv run pytest                # runs the tests
+```
+
+The scorers alone need nothing: `pip install facit-eval`. The runner needs the extra: `pip install 'facit-eval[inspect]'`.
+
+## Quick start
+
+Run the bundled example set, with a program that replays a recorded output with one planted error, and write a baseline from the clean run:
+
+```bash
+uv run facit run examples/bergman --cmd "python -m facit.replay {case} {out}" --out clean.json
+uv run facit baseline clean.json -o baseline.json
+uv run facit run examples/bergman --cmd "python -m facit.replay {case} {out} --variant wrong_year" --out run.json
+uv run facit compare run.json baseline.json     # exit code 1: cases got worse
+```
+
+Score one saved output without Inspect:
+
+```bash
+uv run facit score examples/bergman/persona-en output.json --details
+```
+
+## Case folder format
+
+A case is a folder holding `case.json` and the files it names. `facit run` accepts one case folder or a folder of them.
+
+```json
+{
+  "id": "persona-en",
+  "language": "en",
+  "sources": ["transcript.txt", "slides.md"],
+  "slide_count": 4,
+  "terms": ["Persona", "Elisabet Vogler"],
+  "questions": [
+    {"id": "q1", "text": "Who plays Alma?", "answerable": true},
+    {"id": "q2", "text": "Who played the doctor?", "answerable": false}
+  ],
+  "expected_structure": {"headings": 1, "bullets": 6, "citations": 6}
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique name of the case. Required. |
+| `language` | `en` or `sv`. Default `en`. |
+| `sources` | Files the output must stay faithful to. Their text and SHA-256 are used by the scorers and recorded. |
+| `slide_count` | Number of slides or pages a citation may point to. |
+| `terms` | Domain terms that must appear, spelled right. |
+| `questions` | Questions the program answers. `answerable: false` means the sources cannot answer it, so the right output leaves it open. |
+| `expected_structure` | Expected counts of `headings`, `bullets` and `citations` in the note. |
+| `reference` | Optional. The reference note. Only the replay program reads it. |
+
+A scorer whose input a case does not give is skipped for that case, not scored as zero.
+
+## Program contract
+
+The program is any command. `{case}` becomes the case folder and `{out}` an empty output folder. The program must write `{out}/output.json`:
+
+```json
+{
+  "note": "# Title\n\n- A point. [slide 2]\n",
+  "answers": [
+    {"id": "q1", "answer": "Bibi Andersson plays Alma."},
+    {"id": "q2", "answer": "", "open": true}
+  ],
+  "meta": {
+    "git_commit": "abc1234",
+    "model": "model-id",
+    "prompt_hash": "sha256 of the prompt template",
+    "seed": 7,
+    "temperature": 0.2,
+    "input_tokens": 1800,
+    "output_tokens": 420
+  }
+}
+```
+
+`note` is Markdown. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. The program exits with status 0; any other status is recorded as an error for that row.
+
+## Output
+
+`facit run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance` and `error`. Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
+
+## Scorers
+
+Seven scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `facit compare` refuses to compare different versions.
+
+## Money guard
+
+By default every API-key-like environment variable (`*_API_KEY`, `*_TOKEN`, `*SECRET*`, `*PASSWORD*`, provider prefixes such as `ANTHROPIC_` and `OPENAI_`, and similar) is removed before the program starts. A paid run is opt-in:
+
+```bash
+facit run cases/ --cmd "my-program {case} {out}" --paid anthropic --model claude-sonnet-5-5 --max-cost 2.00
+```
+
+It prints a rough estimate from a dated price table (`facit prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The cap is checked between runs, so a single run can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
+
+## Using the `inspect` command
+
+Installing the package registers `facit/facit_cases` and the `facit` scorer with Inspect. The program runs in a scrubbed environment, so give its full path if it is not on `PATH`:
+
+```bash
+inspect eval facit/facit_cases -T cases=examples/bergman -T cmd="/path/to/python -m facit.replay {case} {out}" --model mockllm/model
+```
+
+In an editable install (`uv sync`) Inspect omits the package prefix, so the task is called `facit_cases`. The model is never called; `mockllm/model` only satisfies Inspect.
+
+## Example set
+
+`examples/bergman` holds six cases: three films by Ingmar Bergman, each in English and Swedish, with a reference note and variants with planted errors. It is the self-test and a small public benchmark; see [docs/examples.md](docs/examples.md).
+
+## Development
+
+```bash
+./scripts/verify_commit.sh     # tests, links, house style, secrets and path scan; needs vale
+git config core.hooksPath .githooks
+```
+
+See [AGENTS.md](AGENTS.md) for the rules every change follows and [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts fit.
+
+## House style
+
+<!-- house-style-paragraph:start -->
+This project follows a shared house style for wording, punctuation, and headings. It asks for concrete properties instead of claims of quality, and for facts instead of filler. Parenthetical breaks require a spaced en dash ( – ) instead of an em dash, following Swedish and British typographic standards. Headings use sentence case, as in American technical style guides. [Vale](https://vale.sh) enforces these checks via the [house-style](https://github.com/rubenluthman/house-style) package, and each rule's message gives its reason.
+<!-- house-style-paragraph:end -->
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

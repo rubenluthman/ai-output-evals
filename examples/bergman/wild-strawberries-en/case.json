@@ -1,0 +1,46 @@
+{
+  "id": "wild-strawberries-en",
+  "language": "en",
+  "sources": [
+    "transcript.txt",
+    "slides.md"
+  ],
+  "slide_count": 4,
+  "terms": [
+    "Wild Strawberries",
+    "Smultronstället",
+    "Isak Borg",
+    "Svensk Filmindustri",
+    "Golden Bear"
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Who plays Marianne?",
+      "answerable": true
+    },
+    {
+      "id": "q2",
+      "text": "Who plays the housekeeper?",
+      "answerable": false
+    }
+  ],
+  "expected_structure": {
+    "headings": 1,
+    "bullets": 6,
+    "citations": 6
+  },
+  "reference": "reference.md",
+  "reference_answers": [
+    {
+      "id": "q1",
+      "answer": "Ingrid Thulin plays Marianne.",
+      "open": false
+    },
+    {
+      "id": "q2",
+      "answer": "",
+      "open": true
+    }
+  ]
+}

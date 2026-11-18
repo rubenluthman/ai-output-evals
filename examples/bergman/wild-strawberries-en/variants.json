@@ -1,0 +1,66 @@
+{
+  "wrong_year": {
+    "label": "a year that the sources contradict",
+    "replace": [
+      [
+        "in 1957 for",
+        "in 1956 for"
+      ]
+    ]
+  },
+  "invented_name": {
+    "label": "a person who is not in the sources",
+    "replace": [
+      [
+        "Bibi Andersson",
+        "Karin Hellman"
+      ]
+    ]
+  },
+  "misspelled_title": {
+    "label": "a misspelled title in the heading",
+    "replace": [
+      [
+        "# Wild Strawberries (Smultronstället)",
+        "# Wild Strawberies (Smultronstallet)"
+      ]
+    ]
+  },
+  "unsupported_claim": {
+    "label": "a claim the sources do not support",
+    "replace": [
+      [
+        "At the Berlin festival in 1958 the film won the Golden Bear.",
+        "The film won an Oscar for best picture."
+      ]
+    ]
+  },
+  "bad_citation": {
+    "label": "a citation to a slide that does not exist",
+    "replace": [
+      [
+        "Golden Bear. [slide 4]",
+        "Golden Bear. [slide 8]"
+      ]
+    ]
+  },
+  "missing_bullet": {
+    "label": "a point left out of the note",
+    "replace": [
+      [
+        "- Gunnar Björnstrand plays Evald. [slide 2]\n",
+        ""
+      ]
+    ]
+  },
+  "answered_unanswerable": {
+    "label": "an answer given to a question the sources cannot answer",
+    "replace": [],
+    "answers": {
+      "q2": {
+        "answer": "Ingrid Thulin plays the housekeeper.",
+        "open": false
+      }
+    }
+  }
+}

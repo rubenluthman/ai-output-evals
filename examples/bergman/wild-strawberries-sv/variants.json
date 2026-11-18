@@ -1,0 +1,66 @@
+{
+  "wrong_year": {
+    "label": "a year that the sources contradict",
+    "replace": [
+      [
+        "1957 för",
+        "1956 för"
+      ]
+    ]
+  },
+  "invented_name": {
+    "label": "a person who is not in the sources",
+    "replace": [
+      [
+        "Bibi Andersson",
+        "Karin Hellman"
+      ]
+    ]
+  },
+  "misspelled_title": {
+    "label": "a misspelled title in the heading",
+    "replace": [
+      [
+        "# Smultronstället (Wild Strawberries)",
+        "# Smultronstallet (Wild Strawberies)"
+      ]
+    ]
+  },
+  "unsupported_claim": {
+    "label": "a claim the sources do not support",
+    "replace": [
+      [
+        "På festivalen i Berlin 1958 vann filmen Guldbjörnen.",
+        "Filmen vann en Oscar för bästa film."
+      ]
+    ]
+  },
+  "bad_citation": {
+    "label": "a citation to a slide that does not exist",
+    "replace": [
+      [
+        "Guldbjörnen. [bild 4]",
+        "Guldbjörnen. [bild 8]"
+      ]
+    ]
+  },
+  "missing_bullet": {
+    "label": "a point left out of the note",
+    "replace": [
+      [
+        "- Gunnar Björnstrand spelar Evald. [bild 2]\n",
+        ""
+      ]
+    ]
+  },
+  "answered_unanswerable": {
+    "label": "an answer given to a question the sources cannot answer",
+    "replace": [],
+    "answers": {
+      "q2": {
+        "answer": "Ingrid Thulin spelar hushållerskan.",
+        "open": false
+      }
+    }
+  }
+}

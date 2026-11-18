@@ -1,0 +1,16 @@
+# Roadmap
+
+## Active
+
+- [ ] Hook a first program into `facit run` and commit synthetic cases for it.
+
+## Icebox
+
+- [ ] Word error rate scorer through the optional `jiwer` extra.
+- [ ] Scorers for term selection (precision and recall) and for the stability of a term list across repeats.
+- [ ] Verifier precision, recall and F1 against human-labelled errors.
+- [ ] Retention of a note's content between two versions of a program.
+- [ ] Fragment-level extractive coverage and density (Grusky et al., 2018) as a grounding companion.
+- [ ] Validation of the scorers against human judgement, mostly English.
+- [ ] Public release: visibility, `CONTRIBUTING.md` with a CI prose check, `CITATION.cff`, citable archive.
+- [ ] Replay of paid calls for any language, for example through a recording proxy.

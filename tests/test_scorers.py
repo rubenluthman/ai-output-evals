@@ -1,0 +1,156 @@
+"""Hand-worked cases for each scorer, including Swedish and edge cases."""
+
+from facit.scorers import SCORERS, Case, Output, citation_numbers, count_structure
+from facit.text import Vocabulary, levenshtein, sentences
+
+
+def run(name, case, note="", answers=None):
+    return SCORERS[name](case, Output(note, answers or []))
+
+
+def test_every_scorer_has_a_version_and_name():
+    assert set(SCORERS) == {
+        "terms", "grounding", "unsupported", "questions", "citations", "structure_f1", "structure_error",
+    }
+    assert all(s.version for s in SCORERS.values())
+
+
+def test_sentences_split_on_punctuation_and_lines_and_drop_markup():
+    text = "# Title\n- First point. [slide 1]\n- Second point! Third?"
+    assert sentences(text) == ["Title", "First point.", "Second point!", "Third?"]
+
+
+def test_levenshtein():
+    assert levenshtein("seal", "seel") == 1
+    assert levenshtein("smultronstället", "smultronstallet") == 1
+    assert levenshtein("", "abc") == 3
+
+
+def test_swedish_compound_matched_by_containment():
+    v = Vocabulary("Filmregissören talade om skådespelare.", "sv")
+    assert v.has("regissör")  # contained in a source word
+    assert v.has("skådespelarna") is False  # "skådespelare" is not contained in it, nor it in the source
+    assert not v.has("tal")  # shorter than four letters never matches by containment
+    assert Vocabulary("films", "en").has("film")
+    assert not Vocabulary("filmmaker", "en").has("film")  # English matches whole words only
+
+
+def test_terms_present_misspelled_missing():
+    case = Case(language="en", terms=["Seventh Seal", "Antonius Block", "Hovs Hallar"])
+    r = run("terms", case, "The Seventh Seel is a film. Antonius Block is a knight.")
+    assert r.value == 1 / 3
+    assert r.details == {
+        "correct": ["Antonius Block"],
+        "misspelled": {"Seventh Seal": "seventh seel"},
+        "missing": ["Hovs Hallar"],
+    }
+
+
+def test_terms_case_insensitive_and_swedish_containment():
+    case = Case(language="sv", terms=["inseglet", "Fårö"])
+    r = run("terms", case, "det sjunde inseglets symbol, på fårö")
+    assert r.value == 1.0
+
+
+def test_terms_without_terms_skips():
+    assert run("terms", Case(), "x").value is None
+
+
+def test_grounding_threshold_and_named_items():
+    src = "Ingmar Bergman directed the film in 1957 in Sweden."
+    case = Case(language="en", sources_text=src)
+    ok = run("grounding", case, "Bergman directed the film in Sweden.")
+    assert ok.value == 1.0
+    bad_year = run("grounding", case, "Bergman directed the film in 1958.")
+    assert bad_year.value == 0.0
+    assert bad_year.details["ungrounded"] == ["Bergman directed the film in 1958."]
+
+
+def test_grounding_boundary_exactly_eighty_percent():
+    case = Case(language="en", sources_text="alpha bravo charlie delta")
+    assert run("grounding", case, "alpha bravo charlie delta echo.").value == 1.0  # 4 of 5
+    assert run("grounding", case, "alpha bravo charlie echo foxtrot.").value == 0.0  # 3 of 5
+
+
+def test_grounding_skips_sentences_without_content_words():
+    case = Case(language="en", sources_text="alpha bravo")
+    r = run("grounding", case, "It is. Alpha bravo.")
+    assert r.value == 1.0 and r.details["evaluated"] == 1
+
+
+def test_grounding_without_sources_skips():
+    assert run("grounding", Case(), "Anything.").value is None
+
+
+def test_unsupported_numbers_names_acronyms():
+    case = Case(language="en", sources_text="Ada Lovelace worked with Babbage in 1843.")
+    r = run("unsupported", case, "Then Ada met Grace Hopper at NASA in 1969 and 1843. Babbage's engine.")
+    assert r.details == {"numbers": ["1969"], "names": ["Grace", "Hopper"], "acronyms": ["NASA"]}
+    assert r.value == 4.0
+
+
+def test_unsupported_ignores_sentence_initial_capitals_and_citations():
+    case = Case(language="en", sources_text="the engine")
+    r = run("unsupported", case, "Engines matter. The engine works [slide 12].")
+    assert r.value == 0.0
+
+
+def test_questions_answered_or_open_as_expected():
+    case = Case(questions=[
+        {"id": "a", "text": "?", "answerable": True},
+        {"id": "b", "text": "?", "answerable": False},
+        {"id": "c", "text": "?", "answerable": True},
+        {"id": "d", "text": "?", "answerable": False},
+    ])
+    answers = [
+        {"id": "a", "answer": "yes"},
+        {"id": "b", "answer": "made up"},
+        {"id": "c", "answer": "", "open": True},
+        # d is missing from the output, which counts as open
+    ]
+    r = run("questions", case, answers=answers)
+    assert r.value == 0.5
+    assert r.details["wrong"] == [
+        {"id": "b", "problem": "invented_answer"},
+        {"id": "c", "problem": "missed_answer"},
+    ]
+
+
+def test_open_flag_wins_over_text():
+    case = Case(questions=[{"id": "a", "text": "?", "answerable": False}])
+    assert run("questions", case, answers=[{"id": "a", "answer": "I do not know", "open": True}]).value == 1.0
+
+
+def test_citation_parsing_forms():
+    assert citation_numbers("[slide 3] [slides 2-4] [Slide 1, 2 and 5] [bild 7] [p. 9] [sida 2] [other 4] [3]") == [
+        3, 2, 4, 1, 2, 5, 7, 9, 2,
+    ]
+
+
+def test_citation_validity():
+    case = Case(slide_count=5)
+    r = run("citations", case, "a [slide 1] b [slide 6] c [slides 2-9] d [slide 0]")
+    assert r.value == 2 / 5 and r.details["invalid"] == [6, 9, 0]
+    assert run("citations", case, "nothing cited").value is None
+    assert run("citations", Case(), "[slide 1]").value is None
+
+
+def test_structure_counts():
+    text = "# T\n## U\n- a [slide 1]\n* b\n  - c\n1. not a bullet\n"
+    assert count_structure(text) == {"headings": 2, "bullets": 3, "citations": 1}
+
+
+def test_structure_precision_recall_f1_and_count_error():
+    case = Case(expected_structure={"headings": 1, "bullets": 4})
+    r = run("structure_f1", case, "# T\n- a\n- b\n- c\n- d\n- e\n")  # found 1 heading, 5 bullets
+    # TP = min(1,1) + min(5,4) = 5; found 6; expected 5
+    assert r.details["precision"] == 5 / 6 and r.details["recall"] == 1.0
+    assert r.value == 2 * 5 / 11
+    assert run("structure_error", case, "# T\n- a\n- b\n- c\n- d\n- e\n").value == 1.0
+    assert run("structure_error", case, "").value == 5.0
+
+
+def test_structure_empty_expectation():
+    case = Case(expected_structure={"headings": 0})
+    assert run("structure_f1", case, "text").value == 1.0
+    assert run("structure_f1", case, "# T").value == 0.0

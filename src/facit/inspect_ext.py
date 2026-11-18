@@ -1,0 +1,116 @@
+"""Inspect AI extension: the ``facit_cases`` task and the ``facit`` scorer.
+
+Inspect loads this module through the ``inspect_ai`` entry point declared in pyproject.toml, so
+``inspect eval facit/facit_cases -T cases=... -T cmd=...`` works once the package is installed.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from inspect_ai import Task, task
+from inspect_ai.dataset import MemoryDataset, Sample
+from inspect_ai.scorer import Score, Target, mean, scorer, stderr
+from inspect_ai.solver import Generate, TaskState, solver
+from inspect_ai.util import subprocess
+
+from . import guard
+from .runner import build_argv, collect_output, find_cases, load_case, provenance
+from .scorers import SCORERS, Output, score_all
+import tempfile
+
+
+@solver
+def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provider: str, timeout: int = 300):
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        folder = load_case(state.metadata["case_dir"])
+        if not ledger.allow_next():
+            state.metadata["skipped"] = "cost cap reached"
+            state.completed = True
+            return state
+        with tempfile.TemporaryDirectory(prefix="facit-") as d:
+            out_dir = Path(d)
+            run_env = {**env, "FACIT_CONDITION": state.metadata.get("condition", "")}
+            try:
+                result = await subprocess(
+                    build_argv(template, folder.path, out_dir), env=run_env, timeout=timeout, capture_output=True
+                )
+                code, err = result.returncode, result.stderr[-500:]
+            except TimeoutError:
+                code, err = -1, "timed out"
+            collected = collect_output(out_dir)
+        ledger.record(collected.meta)
+        error = collected.error if code == 0 else f"exit {code}: {err}"
+        if code == 0 and collected.error:
+            error = collected.error
+        state.metadata["output"] = {"note": collected.output.note, "answers": collected.output.answers}
+        state.metadata["provenance"] = provenance(folder, collected.meta, template, provider)
+        state.metadata["error"] = error
+        return state
+
+    return solve
+
+
+@scorer(metrics=[{"*": [mean(), stderr()]}])
+def facit():
+    async def score(state: TaskState, target: Target) -> Score:
+        if state.metadata.get("skipped") or state.metadata.get("error"):
+            reason = state.metadata.get("skipped") or state.metadata["error"]
+            return Score(value={}, explanation=reason, metadata={"error": reason, "provenance": state.metadata.get("provenance")})
+        folder = load_case(state.metadata["case_dir"])
+        raw = state.metadata["output"]
+        results = score_all(folder.case, Output(raw["note"], raw["answers"]))
+        return Score(
+            value={n: r.value for n, r in results.items() if r.value is not None},
+            explanation="; ".join(f"{n}={r.value}" for n, r in results.items()),
+            metadata={
+                "versions": {n: r.version for n, r in results.items()},
+                "details": {n: r.details for n, r in results.items()},
+                "provenance": state.metadata["provenance"],
+            },
+        )
+
+    return score
+
+
+@task
+def facit_cases(
+    cases: str,
+    cmd: str,
+    condition: str = "",
+    provider: str = "replay",
+    model: str = "",
+    max_cost: float = 0.0,
+    est_output_tokens: int = 4000,
+    timeout: int = 300,
+    epochs: int = 1,
+) -> Task:
+    folders = find_cases(cases)
+    if not folders:
+        raise ValueError(f"no case.json found under {cases}")
+    plan = None
+    if provider != "replay" and guard.get_provider(provider).kind == "paid":
+        plan = guard.plan_paid(
+            provider,
+            model,
+            max_cost,
+            len(folders) * epochs,
+            max(f.input_chars for f in folders) // 4 + 1000,
+            est_output_tokens,
+        )
+    if plan is not None:
+        guard.confirm(plan)  # typed at a terminal; no argument can skip it
+    env = guard.build_env(guard.parent_env(), plan, confirmed=True, provider_name=provider)
+    ledger = guard.Ledger(plan)
+    samples = [
+        Sample(id=f.id, input=f.id, target="", metadata={"case_dir": str(f.path), "condition": condition})
+        for f in folders
+    ]
+    return Task(
+        dataset=MemoryDataset(samples),
+        solver=run_command(cmd, env, ledger, provider, timeout),
+        scorer=facit(),
+        epochs=epochs,
+        metadata={"facit_condition": condition},
+    )

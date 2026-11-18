@@ -1,0 +1,138 @@
+"""Case folders, running a program on one, and provenance.
+
+A case folder holds ``case.json`` plus the files it names. A program is any command that takes
+``{case}`` and ``{out}`` and writes ``{out}/output.json``. See the README for both formats.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shlex
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping
+
+from . import __version__
+from .scorers import SCORERS, Case, Output
+
+
+@dataclass
+class CaseFolder:
+    path: Path
+    data: dict[str, Any]
+    case: Case
+    input_sha256: dict[str, str]
+
+    @property
+    def id(self) -> str:
+        return self.data["id"]
+
+    @property
+    def input_chars(self) -> int:
+        return sum(len(self._read(f)) for f in self.data.get("sources", []))
+
+    def _read(self, name: str) -> str:
+        return (self.path / name).read_text(encoding="utf-8")
+
+
+def sha256_file(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def load_case(path: str | Path) -> CaseFolder:
+    path = Path(path)
+    data = json.loads((path / "case.json").read_text(encoding="utf-8"))
+    if "id" not in data:
+        raise ValueError(f"{path}/case.json has no id")
+    sources = data.get("sources", [])
+    hashed = ["case.json", *sources]
+    if data.get("reference"):
+        hashed.append(data["reference"])
+    case = Case(
+        language=data.get("language", "en"),
+        sources_text="\n".join((path / s).read_text(encoding="utf-8") for s in sources),
+        slide_count=data.get("slide_count"),
+        terms=list(data.get("terms", [])),
+        questions=list(data.get("questions", [])),
+        expected_structure=data.get("expected_structure"),
+    )
+    return CaseFolder(path, data, case, {n: sha256_file(path / n) for n in hashed})
+
+
+def find_cases(root: str | Path) -> list[CaseFolder]:
+    """A folder is a case if it holds case.json; the root itself may be one."""
+    root = Path(root)
+    found = [root] if (root / "case.json").exists() else sorted(p.parent for p in root.rglob("case.json"))
+    return [load_case(p) for p in found]
+
+
+def build_argv(template: str, case_dir: Path, out_dir: Path) -> list[str]:
+    argv = [a.replace("{case}", str(case_dir)).replace("{out}", str(out_dir)) for a in shlex.split(template)]
+    if not argv:
+        raise ValueError("empty command")
+    return argv
+
+
+@dataclass
+class Collected:
+    output: Output
+    meta: dict[str, Any]
+    error: str | None = None
+
+
+def collect_output(out_dir: Path) -> Collected:
+    f = out_dir / "output.json"
+    if not f.exists():
+        return Collected(Output(), {}, "program wrote no output.json")
+    try:
+        raw = json.loads(f.read_text(encoding="utf-8"))
+        out = Output(note=str(raw.get("note", "")), answers=list(raw.get("answers", [])))
+        return Collected(out, dict(raw.get("meta", {})))
+    except (ValueError, TypeError, AttributeError) as e:
+        return Collected(Output(), {}, f"output.json is not valid: {e}")
+
+
+PROGRAM_META_KEYS = ("git_commit", "model", "prompt_hash", "seed", "temperature", "input_tokens", "output_tokens")
+
+
+def provenance(
+    folder: CaseFolder, meta: Mapping[str, Any], command: str, provider: str, extra: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Everything needed to say exactly what produced a score."""
+    return {
+        "facit_version": __version__,
+        "command": command,
+        "provider": provider,
+        "program": {k: meta.get(k) for k in PROGRAM_META_KEYS},
+        "input_sha256": folder.input_sha256,
+        "scorer_versions": {n: s.version for n, s in SCORERS.items()},
+        **(extra or {}),
+    }
+
+
+@dataclass
+class RunResult:
+    collected: Collected
+    exit_code: int
+    stderr_tail: str
+    seconds: float
+    out_dir: Path = field(default_factory=Path)
+
+
+def run_case_sync(template: str, folder: CaseFolder, env: Mapping[str, str], timeout: float = 300) -> RunResult:
+    """Run the program once, without Inspect. Used by tests and by ``facit score-run``."""
+    with tempfile.TemporaryDirectory(prefix="facit-") as d:
+        out = Path(d)
+        t0 = time.monotonic()
+        try:
+            p = subprocess.run(
+                build_argv(template, folder.path, out), env=dict(env), capture_output=True, text=True, timeout=timeout
+            )
+            code, err = p.returncode, p.stderr[-500:]
+        except subprocess.TimeoutExpired:
+            code, err = -1, "timed out"
+        return RunResult(collect_output(out), code, err, time.monotonic() - t0, out)

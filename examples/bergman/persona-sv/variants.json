@@ -1,0 +1,66 @@
+{
+  "wrong_year": {
+    "label": "a year that the sources contradict",
+    "replace": [
+      [
+        "1966 för",
+        "1967 för"
+      ]
+    ]
+  },
+  "invented_name": {
+    "label": "a person who is not in the sources",
+    "replace": [
+      [
+        "Liv Ullmann",
+        "Britt Nordlund"
+      ]
+    ]
+  },
+  "misspelled_title": {
+    "label": "a misspelled title in the heading",
+    "replace": [
+      [
+        "# Persona",
+        "# Personna"
+      ]
+    ]
+  },
+  "unsupported_claim": {
+    "label": "a claim the sources do not support",
+    "replace": [
+      [
+        "Filmen hade premiär i Sverige i augusti.",
+        "Filmen spelades in i färg."
+      ]
+    ]
+  },
+  "bad_citation": {
+    "label": "a citation to a slide that does not exist",
+    "replace": [
+      [
+        "augusti. [bild 1]",
+        "augusti. [bild 9]"
+      ]
+    ]
+  },
+  "missing_bullet": {
+    "label": "a point left out of the note",
+    "replace": [
+      [
+        "- Ingmar Bergman skrev och regisserade filmen 1966 för Svensk Filmindustri. [bild 1]\n",
+        ""
+      ]
+    ]
+  },
+  "answered_unanswerable": {
+    "label": "an answer given to a question the sources cannot answer",
+    "replace": [],
+    "answers": {
+      "q2": {
+        "answer": "Ingrid Thulin spelade läkaren.",
+        "open": false
+      }
+    }
+  }
+}

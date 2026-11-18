@@ -1,0 +1,144 @@
+"""Command line: ``facit run | score | baseline | compare | prices``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__, guard
+from .compare import CompareError, compare, load_json, make_baseline
+from .providers import PRICE_TABLE_DATE, providers
+from .runner import find_cases, load_case
+from .scorers import Output, round6, score_all
+
+
+def _cmd_run(a: argparse.Namespace) -> int:
+    try:
+        from inspect_ai import eval as inspect_eval
+
+        from .export import rows_from_log, write_run
+        from .inspect_ext import facit_cases
+    except ImportError:
+        print("facit run needs Inspect AI: pip install 'facit-eval[inspect]'", file=sys.stderr)
+        return 2
+    provider = a.paid or a.provider
+    try:
+        task = facit_cases(
+            cases=a.cases,
+            cmd=a.cmd,
+            condition=a.condition,
+            provider=provider,
+            model=a.model or "",
+            max_cost=a.max_cost or 0.0,
+            est_output_tokens=a.est_output_tokens,
+            timeout=a.timeout,
+            epochs=a.repeats,
+        )
+    except guard.GuardError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 3
+    if a.paid is None and provider != "local" and provider != "replay":
+        print("refused: a paid provider needs --paid", file=sys.stderr)
+        return 3
+    # A paid run goes one case at a time, so the cap is checked before every program start.
+    limits = {"max_samples": 1, "max_tasks": 1} if a.paid else {}
+    logs = inspect_eval(task, model="mockllm/model", log_dir=a.log_dir, display="none", **limits)
+    rows = [r for log in logs for r in rows_from_log(log)]
+    run = write_run(rows, a.out)
+    failed = [r for r in run["rows"] if r["error"]]
+    print(f"{len(run['rows'])} rows written to {a.out}; {len(failed)} with errors")
+    for r in failed[:5]:
+        print(f"  {r['case']} repeat {r['repeat']}: {r['error']}", file=sys.stderr)
+    return 1 if failed else 0
+
+
+def _cmd_score(a: argparse.Namespace) -> int:
+    folder = load_case(a.case)
+    raw = json.loads(Path(a.output).read_text(encoding="utf-8"))
+    results = score_all(folder.case, Output(raw.get("note", ""), raw.get("answers", [])))
+    for n, r in results.items():
+        v = "skipped" if r.value is None else f"{round6(r.value):g}"
+        print(f"{n} (v{r.version}): {v}")
+        if a.details:
+            print("   ", json.dumps(r.details, ensure_ascii=False))
+    return 0
+
+
+def _cmd_baseline(a: argparse.Namespace) -> int:
+    try:
+        base = make_baseline(load_json(a.run))
+    except CompareError as e:
+        print(e, file=sys.stderr)
+        return 2
+    Path(a.output).write_text(json.dumps(base, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"baseline with {len(base['entries'])} entries written to {a.output}")
+    return 0
+
+
+def _cmd_compare(a: argparse.Namespace) -> int:
+    try:
+        report = compare(load_json(a.run), load_json(a.baseline), a.tolerance)
+    except CompareError as e:
+        print(f"cannot compare: {e}", file=sys.stderr)
+        return 2
+    print(report.text())
+    return 0 if report.ok else 1
+
+
+def _cmd_prices(_: argparse.Namespace) -> int:
+    print(f"Prices dated {PRICE_TABLE_DATE}, USD per million tokens (input / output)")
+    for p in providers():
+        if p.kind == "paid":
+            for m, pr in p.prices.items():
+                print(f"{p.name:10} {m:26} {pr.input:g} / {pr.output:g}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="facit", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"facit {__version__}")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    r = sub.add_parser("run", help="run a program over case folders and score it")
+    r.add_argument("cases", help="a case folder, or a folder of case folders")
+    r.add_argument("--cmd", required=True, help="program with {case} and {out} placeholders")
+    r.add_argument("--repeats", type=int, default=1)
+    r.add_argument("--condition", default="", help="label for this setup, kept on every row")
+    r.add_argument("--provider", default="replay", choices=["replay", "local"])
+    r.add_argument("--paid", metavar="PROVIDER", help="allow one paid provider's key (needs --model and --max-cost)")
+    r.add_argument("--model", help="model the paid run is priced as")
+    r.add_argument("--max-cost", type=float, help="hard cap in USD")
+    r.add_argument("--est-output-tokens", type=int, default=4000)
+    r.add_argument("--timeout", type=int, default=300)
+    r.add_argument("--out", default="run.json")
+    r.add_argument("--log-dir", default="logs")
+    r.set_defaults(fn=_cmd_run)
+
+    s = sub.add_parser("score", help="score one saved output against one case, without Inspect")
+    s.add_argument("case")
+    s.add_argument("output", help="an output.json file")
+    s.add_argument("--details", action="store_true")
+    s.set_defaults(fn=_cmd_score)
+
+    b = sub.add_parser("baseline", help="summarise a run as a baseline file")
+    b.add_argument("run")
+    b.add_argument("-o", "--output", default="baseline.json")
+    b.set_defaults(fn=_cmd_baseline)
+
+    c = sub.add_parser("compare", help="compare a run with a baseline; exit 1 if any case got worse")
+    c.add_argument("run")
+    c.add_argument("baseline")
+    c.add_argument("--tolerance", type=float, default=0.0, help="smallest change that counts")
+    c.set_defaults(fn=_cmd_compare)
+
+    pr = sub.add_parser("prices", help="show the dated price table")
+    pr.set_defaults(fn=_cmd_prices)
+
+    a = ap.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

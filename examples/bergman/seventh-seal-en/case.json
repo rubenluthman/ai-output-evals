@@ -1,0 +1,46 @@
+{
+  "id": "seventh-seal-en",
+  "language": "en",
+  "sources": [
+    "transcript.txt",
+    "slides.md"
+  ],
+  "slide_count": 4,
+  "terms": [
+    "The Seventh Seal",
+    "Det sjunde inseglet",
+    "Antonius Block",
+    "Hovs Hallar",
+    "Svensk Filmindustri"
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Who wrote the music?",
+      "answerable": true
+    },
+    {
+      "id": "q2",
+      "text": "How much did the film cost to make?",
+      "answerable": false
+    }
+  ],
+  "expected_structure": {
+    "headings": 1,
+    "bullets": 6,
+    "citations": 6
+  },
+  "reference": "reference.md",
+  "reference_answers": [
+    {
+      "id": "q1",
+      "answer": "Erik Nordgren wrote the music.",
+      "open": false
+    },
+    {
+      "id": "q2",
+      "answer": "",
+      "open": true
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+"""Shared text handling: tokens, sentences, stopwords and word matching for English and Swedish."""
+
+from __future__ import annotations
+
+import re
+
+_EN_STOP = """
+a about above after again against all also am an and any are as at be because been before being below between
+both but by can could did do does doing down during each few for from further had has have having he her here
+hers him his how i if in into is it its just me more most my no nor not now of off on once only or other our
+out over own same she should so some such than that the their them then there these they this those through
+to too under until up very was we were what when where which while who whom why will with would you your
+""".split()
+
+_SV_STOP = """
+och att det som en är på för med av den till inte har de ett om men var jag sig från vi så kan av nu när
+han hon vid då det här där ut upp in efter över under mot utan man mycket alla andra denna detta dessa
+sin sitt sina sedan eller blev bli blir vara varit hade ska skulle skall kunde bara också redan eller
+hur vad vem vilken vilket vilka dem dig mig oss er ni du dom mina min mitt vår vårt våra deras hans hennes
+den dess samma själv bland genom mellan därför medan innan mer mest några något ingen inget
+""".split()
+
+STOPWORDS: dict[str, frozenset[str]] = {
+    "en": frozenset(_EN_STOP),
+    "sv": frozenset(_SV_STOP),
+}
+
+# A word is letters (including å ä ö and other accented letters), optionally with inner hyphens or apostrophes.
+_WORD = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+(?:[-'’][^\W\d_]+)*")
+_CITATION = re.compile(r"\[[^\]]*\]")
+_LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+", re.M)
+_HEADING_MARK = re.compile(r"^\s*#+\s*", re.M)
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=\S)|\n+")
+
+
+def strip_markup(text: str) -> str:
+    """Remove citation markers, list markers, heading marks and emphasis characters."""
+    text = _CITATION.sub(" ", text)
+    text = _LIST_MARKER.sub("", text)
+    text = _HEADING_MARK.sub("", text)
+    return text.replace("*", "").replace("_", " ")
+
+
+def sentences(text: str) -> list[str]:
+    """Split on sentence-final punctuation followed by whitespace, and on line breaks."""
+    parts = _SENTENCE_END.split(strip_markup(text))
+    return [p.strip() for p in parts if p and p.strip()]
+
+
+def words(text: str) -> list[str]:
+    return _WORD.findall(text)
+
+
+def is_number(token: str) -> bool:
+    return token[0].isdigit()
+
+
+def content_words(text: str, lang: str) -> list[str]:
+    """Lower-cased words that are not stopwords, not numbers and at least three letters long."""
+    stop = STOPWORDS[lang]
+    return [
+        w.lower()
+        for w in words(text)
+        if not is_number(w) and w.lower() not in stop and len(w) >= 3
+    ]
+
+
+def numbers(text: str) -> list[str]:
+    return [w for w in words(text) if is_number(w)]
+
+
+class Vocabulary:
+    """The set of words in the sources, with the matching rule for one language.
+
+    English matches exactly after lower-casing, plus a trailing "s". Swedish also matches by
+    containment: a word matches a source word when one contains the other and the shorter one
+    has at least four letters, so "regissör" matches "filmregissören".
+    """
+
+    def __init__(self, source_text: str, lang: str):
+        self.lang = lang
+        self.tokens = {w.lower() for w in words(source_text)}
+        self._long = [t for t in self.tokens if len(t) >= 4]
+
+    def has(self, word: str) -> bool:
+        w = word.lower()
+        if w in self.tokens:
+            return True
+        if self.lang == "en":
+            return (w.endswith("s") and w[:-1] in self.tokens) or (w + "s") in self.tokens
+        if len(w) >= 4:
+            for t in self._long:
+                if w in t or t in w:
+                    return True
+        return False
+
+
+def levenshtein(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]

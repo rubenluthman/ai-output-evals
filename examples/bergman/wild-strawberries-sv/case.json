@@ -1,0 +1,46 @@
+{
+  "id": "wild-strawberries-sv",
+  "language": "sv",
+  "sources": [
+    "transcript.txt",
+    "slides.md"
+  ],
+  "slide_count": 4,
+  "terms": [
+    "Smultronstället",
+    "Wild Strawberries",
+    "Isak Borg",
+    "Svensk Filmindustri",
+    "Guldbjörnen"
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Vem spelar Marianne?",
+      "answerable": true
+    },
+    {
+      "id": "q2",
+      "text": "Vem spelar hushållerskan?",
+      "answerable": false
+    }
+  ],
+  "expected_structure": {
+    "headings": 1,
+    "bullets": 6,
+    "citations": 6
+  },
+  "reference": "reference.md",
+  "reference_answers": [
+    {
+      "id": "q1",
+      "answer": "Ingrid Thulin spelar Marianne.",
+      "open": false
+    },
+    {
+      "id": "q2",
+      "answer": "",
+      "open": true
+    }
+  ]
+}

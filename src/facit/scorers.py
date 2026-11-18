@@ -1,0 +1,272 @@
+"""Deterministic, label-free scorers. Pure Python, no dependencies, no network.
+
+Every scorer has a name and a version. Bump the version whenever its definition changes, so numbers
+produced by different definitions are never compared (``facit compare`` refuses to).
+Formulas, limits and the prior work each one follows are in docs/scorers.md.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from .text import (
+    Vocabulary,
+    content_words,
+    is_number,
+    levenshtein,
+    numbers,
+    sentences,
+    words,
+)
+
+GROUNDING_THRESHOLD = 0.8
+
+
+@dataclass
+class Case:
+    """What a scorer may know about a case. Missing pieces make the scorers that need them skip."""
+
+    language: str = "en"
+    sources_text: str = ""
+    slide_count: int | None = None
+    terms: list[str] = field(default_factory=list)
+    questions: list[dict[str, Any]] = field(default_factory=list)  # {"id", "text", "answerable"}
+    expected_structure: dict[str, int] | None = None
+
+
+@dataclass
+class Output:
+    note: str = ""
+    answers: list[dict[str, Any]] = field(default_factory=list)  # {"id", "answer", "open"}
+
+
+@dataclass(frozen=True)
+class ScoreResult:
+    name: str
+    version: str
+    value: float | None
+    details: dict[str, Any]
+    higher_is_better: bool
+
+
+@dataclass(frozen=True)
+class Scorer:
+    name: str
+    version: str
+    higher_is_better: bool
+    fn: Callable[[Case, Output], tuple[float | None, dict[str, Any]]]
+
+    def __call__(self, case: Case, out: Output) -> ScoreResult:
+        value, details = self.fn(case, out)
+        return ScoreResult(self.name, self.version, value, details, self.higher_is_better)
+
+
+# ---------------------------------------------------------------- named items
+
+
+def _base(word: str) -> str:
+    for suffix in ("'s", "’s"):
+        if word.endswith(suffix):
+            return word[: -len(suffix)]
+    return word
+
+
+def _unsupported_items(sentence: str, vocab: Vocabulary, source_numbers: set[str]):
+    """Numbers, names and acronyms in one sentence that the sources lack.
+
+    A name is a capitalised word that is not the first word of the sentence. An acronym is a word of
+    two or more capitals. Sentence-initial words are skipped because capitalisation proves nothing there.
+    """
+    toks = words(sentence)
+    miss_numbers, miss_names, miss_acronyms = [], [], []
+    for i, tok in enumerate(toks):
+        if is_number(tok):
+            if tok not in source_numbers:
+                miss_numbers.append(tok)
+            continue
+        tok = _base(tok)
+        if len(tok) >= 2 and tok.isupper():
+            if not vocab.has(tok):
+                miss_acronyms.append(tok)
+        elif i > 0 and tok[0].isupper() and len(tok) >= 2:
+            if not vocab.has(tok):
+                miss_names.append(tok)
+    return miss_numbers, miss_names, miss_acronyms
+
+
+def _case_vocab(case: Case) -> tuple[Vocabulary, set[str]]:
+    return Vocabulary(case.sources_text, case.language), set(numbers(case.sources_text))
+
+
+# ------------------------------------------------------------------ scorers
+
+
+def _terms(case: Case, out: Output):
+    if not case.terms:
+        return None, {"skipped": "case lists no domain terms"}
+    out_tokens = [w.lower() for w in words(out.note)]
+    correct, missing, misspelled = [], [], {}
+    for term in case.terms:
+        t_tokens = [w.lower() for w in words(term)]
+        n = len(t_tokens)
+        windows = [out_tokens[i : i + n] for i in range(len(out_tokens) - n + 1)]
+        if any(w == t_tokens for w in windows):
+            correct.append(term)
+            continue
+        if case.language == "sv" and n == 1 and len(t_tokens[0]) >= 4:
+            if any(t_tokens[0] in tok for tok in out_tokens):
+                correct.append(term)
+                continue
+        target = " ".join(t_tokens)
+        allowed = 1 if len(target) < 8 else 2
+        best = None
+        for w in windows:
+            d = levenshtein(" ".join(w), target)
+            if 0 < d <= allowed and (best is None or d < best[0]):
+                best = (d, " ".join(w))
+        if best:
+            misspelled[term] = best[1]
+        else:
+            missing.append(term)
+    value = len(correct) / len(case.terms)
+    return value, {"correct": correct, "misspelled": misspelled, "missing": missing}
+
+
+def _grounding(case: Case, out: Output):
+    if not case.sources_text.strip():
+        return None, {"skipped": "case has no sources"}
+    vocab, src_numbers = _case_vocab(case)
+    grounded, ungrounded = 0, []
+    for s in sentences(out.note):
+        cw = content_words(s, case.language)
+        if not cw:
+            continue
+        share = sum(vocab.has(w) for w in cw) / len(cw)
+        bad = sum(_unsupported_items(s, vocab, src_numbers), [])
+        if share >= GROUNDING_THRESHOLD and not bad:
+            grounded += 1
+        else:
+            ungrounded.append(s)
+    total = grounded + len(ungrounded)
+    if total == 0:
+        return None, {"skipped": "output has no sentences with content words"}
+    return grounded / total, {"grounded": grounded, "evaluated": total, "ungrounded": ungrounded}
+
+
+def _unsupported(case: Case, out: Output):
+    if not case.sources_text.strip():
+        return None, {"skipped": "case has no sources"}
+    vocab, src_numbers = _case_vocab(case)
+    nums, names, acros = [], [], []
+    for s in sentences(out.note):
+        a, b, c = _unsupported_items(s, vocab, src_numbers)
+        nums += a
+        names += b
+        acros += c
+    dedupe = lambda xs: list(dict.fromkeys(xs))
+    nums, names, acros = dedupe(nums), dedupe(names), dedupe(acros)
+    return float(len(nums) + len(names) + len(acros)), {
+        "numbers": nums,
+        "names": names,
+        "acronyms": acros,
+    }
+
+
+def _questions(case: Case, out: Output):
+    if not case.questions:
+        return None, {"skipped": "case lists no questions"}
+    by_id = {a.get("id"): a for a in out.answers}
+    ok, wrong = 0, []
+    for q in case.questions:
+        a = by_id.get(q["id"], {})
+        answered = bool(str(a.get("answer", "")).strip()) and not a.get("open", False)
+        if answered == bool(q["answerable"]):
+            ok += 1
+        else:
+            wrong.append({"id": q["id"], "problem": "invented_answer" if answered else "missed_answer"})
+    return ok / len(case.questions), {"matched": ok, "total": len(case.questions), "wrong": wrong}
+
+
+_CITATION = re.compile(
+    r"\[\s*(?:slides?|bild(?:er)?|sid(?:a|or)|pages?|p|s)\.?\s*"
+    r"(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:,|and|och)\s*\d+(?:\s*[-–]\s*\d+)?)*)\s*\]",
+    re.I,
+)
+
+
+def citation_numbers(text: str) -> list[int]:
+    nums: list[int] = []
+    for m in _CITATION.finditer(text):
+        nums += [int(n) for n in re.findall(r"\d+", m.group(1))]
+    return nums
+
+
+def _citations(case: Case, out: Output):
+    if case.slide_count is None:
+        return None, {"skipped": "case gives no slide or page count"}
+    cited = citation_numbers(out.note)
+    if not cited:
+        return None, {"skipped": "output cites nothing", "total": 0}
+    invalid = [n for n in cited if not 1 <= n <= case.slide_count]
+    return (len(cited) - len(invalid)) / len(cited), {"total": len(cited), "invalid": invalid}
+
+
+def count_structure(text: str) -> dict[str, int]:
+    lines = text.splitlines()
+    return {
+        "headings": sum(bool(re.match(r"\s*#+\s", l)) for l in lines),
+        "bullets": sum(bool(re.match(r"\s*[-*+]\s", l)) for l in lines),
+        "citations": len(citation_numbers(text)),
+    }
+
+
+def _structure(case: Case, out: Output):
+    if not case.expected_structure:
+        return None, {"skipped": "case gives no expected structure"}
+    found = count_structure(out.note)
+    tp = sum(min(found.get(k, 0), e) for k, e in case.expected_structure.items())
+    n_found = sum(found.get(k, 0) for k in case.expected_structure)
+    n_exp = sum(case.expected_structure.values())
+    abs_err = sum(abs(found.get(k, 0) - e) for k, e in case.expected_structure.items())
+    precision = tp / n_found if n_found else (1.0 if n_exp == 0 else 0.0)
+    recall = tp / n_exp if n_exp else 1.0
+    f1 = 2 * tp / (n_found + n_exp) if (n_found + n_exp) else 1.0
+    return f1, {
+        "precision": precision,
+        "recall": recall,
+        "abs_count_error": abs_err,
+        "found": {k: found.get(k, 0) for k in case.expected_structure},
+        "expected": dict(case.expected_structure),
+    }
+
+
+def _structure_error(case: Case, out: Output):
+    value, details = _structure(case, out)
+    if value is None:
+        return None, details
+    return float(details["abs_count_error"]), details
+
+
+SCORERS: dict[str, Scorer] = {
+    s.name: s
+    for s in (
+        Scorer("terms", "1", True, _terms),
+        Scorer("grounding", "1", True, _grounding),
+        Scorer("unsupported", "1", False, _unsupported),
+        Scorer("questions", "1", True, _questions),
+        Scorer("citations", "1", True, _citations),
+        Scorer("structure_f1", "1", True, _structure),
+        Scorer("structure_error", "1", False, _structure_error),
+    )
+}
+
+
+def score_all(case: Case, out: Output) -> dict[str, ScoreResult]:
+    return {name: s(case, out) for name, s in SCORERS.items()}
+
+
+def round6(x: float) -> float:
+    return math.floor(x * 1e6 + 0.5) / 1e6

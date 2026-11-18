@@ -1,0 +1,132 @@
+"""Run the replay program over the Bergman examples through Inspect and check rows, provenance and the guard."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("inspect_ai")
+
+from facit import cli  # noqa: E402
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "bergman"
+REPLAY = f"{sys.executable} -m facit.replay {{case}} {{out}}"
+
+
+def run_cli(tmp_path, *extra, cmd=REPLAY, cases=EXAMPLES):
+    out = tmp_path / "run.json"
+    code = cli.main(["run", str(cases), "--cmd", cmd, "--out", str(out), "--log-dir", str(tmp_path / "logs"), *extra])
+    return code, (json.loads(out.read_text()) if out.exists() else None)
+
+
+def test_one_row_per_case_condition_and_repeat(tmp_path):
+    code, run = run_cli(tmp_path, "--repeats", "3", "--condition", "replay-a")
+    assert code == 0
+    rows = run["rows"]
+    assert len(rows) == 6 * 3
+    assert {r["condition"] for r in rows} == {"replay-a"}
+    assert sorted({r["repeat"] for r in rows}) == [1, 2, 3]
+    ref = [r for r in rows if r["case"] == "seventh-seal-en"][0]
+    assert ref["scores"] == {
+        "terms": 1.0, "grounding": 1.0, "unsupported": 0.0, "questions": 1.0,
+        "citations": 1.0, "structure_f1": 1.0, "structure_error": 0.0,
+    }
+    prov = ref["provenance"]
+    assert prov["program"]["git_commit"] == "replay" and prov["provider"] == "replay"
+    assert set(prov["input_sha256"]) == {"case.json", "transcript.txt", "slides.md", "reference.md"}
+    assert all(len(h) == 64 for h in prov["input_sha256"].values())
+    assert prov["scorer_versions"]["grounding"] == "1"
+
+
+def test_planted_error_shows_in_scores_and_compare_flags_it(tmp_path):
+    code, good = run_cli(tmp_path / "good")
+    assert code == 0
+    code, bad = run_cli(tmp_path / "bad", cmd=REPLAY + " --variant wrong_year")
+    assert code == 0
+    from facit.compare import compare, make_baseline
+
+    report = compare(bad, make_baseline(good))
+    assert not report.ok
+    worse = {(c.case, c.score) for c in report.worse}
+    assert ("seventh-seal-en", "grounding") in worse and ("persona-sv", "unsupported") in worse
+
+
+def test_keys_do_not_reach_the_program(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-must-not-leak")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-must-not-leak")
+    spy = tmp_path / "spy.py"
+    spy.write_text(
+        "import json, os, sys\n"
+        "out = sys.argv[2]\n"
+        "os.makedirs(out, exist_ok=True)\n"
+        "leaked = sorted(k for k in os.environ if 'KEY' in k or 'TOKEN' in k)\n"
+        "json.dump({'note': 'leaked: ' + ','.join(leaked), 'answers': []}, open(out + '/output.json', 'w'))\n"
+    )
+    case = tmp_path / "case"
+    case.mkdir()
+    (case / "case.json").write_text(json.dumps({"id": "spy", "sources": ["s.txt"]}))
+    (case / "s.txt").write_text("x")
+    out = tmp_path / "run.json"
+    code = cli.main(["run", str(case), "--cmd", f"{sys.executable} {spy} {{case}} {{out}}", "--out", str(out), "--log-dir", str(tmp_path / "l")])
+    assert code == 0
+    # The note is not stored in the run file, so ask the program directly with the same environment.
+    from facit import guard
+    from facit.runner import load_case, run_case_sync
+
+    res = run_case_sync(f"{sys.executable} {spy} {{case}} {{out}}", load_case(case), guard.build_env(os.environ))
+    assert res.collected.output.note == "leaked: "
+
+
+def test_paid_run_refuses_without_cap_and_without_confirmation(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    base = ["--paid", "anthropic", "--model", "claude-sonnet-5-5"]
+    code, run = run_cli(tmp_path, *base)
+    assert code == 3 and run is None
+    assert "max-cost" in capsys.readouterr().err
+    # With a cap but no terminal (pytest has no tty), confirmation is refused and nothing runs.
+    code, run = run_cli(tmp_path, *base, "--max-cost", "1")
+    assert code == 3 and run is None
+    assert "terminal" in capsys.readouterr().err
+    # Typing the wrong phrase is refused too.
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda _="": "yes")
+    code, run = run_cli(tmp_path, *base, "--max-cost", "1")
+    assert code == 3 and run is None
+    assert "did not match" in capsys.readouterr().err
+
+
+def test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-other")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda _="": "spend 0.01 on anthropic")
+    spy = tmp_path / "spy.py"
+    spy.write_text(
+        "import json, os, sys\n"
+        "out = sys.argv[2]\n"
+        "os.makedirs(out, exist_ok=True)\n"
+        "ok = os.environ.get('ANTHROPIC_API_KEY') == 'sk-ant-fake' and 'OPENAI_API_KEY' not in os.environ\n"
+        "json.dump({'note': 'Ingmar Bergman.' if ok else 'wrong env', 'answers': [],\n"
+        "  'meta': {'input_tokens': 4000, 'output_tokens': 400}}, open(out + '/output.json', 'w'))\n"
+    )
+    case_root = tmp_path / "cases"
+    for i in range(6):
+        c = case_root / f"c{i}"
+        c.mkdir(parents=True)
+        (c / "case.json").write_text(json.dumps({"id": f"c{i}", "sources": ["s.txt"]}))
+        (c / "s.txt").write_text("Ingmar Bergman")
+    out = tmp_path / "run.json"
+    # sonnet-5-5: 4000 in + 400 out = $0.012 per run, above the $0.01 cap after the first run.
+    code = cli.main([
+        "run", str(case_root), "--cmd", f"{sys.executable} {spy} {{case}} {{out}}", "--paid", "anthropic",
+        "--model", "claude-sonnet-5-5", "--max-cost", "0.01", "--est-output-tokens", "400",
+        "--out", str(out), "--log-dir", str(tmp_path / "l"),
+    ])
+    run = json.loads(out.read_text())
+    done = [r for r in run["rows"] if not r["error"]]
+    skipped = [r for r in run["rows"] if r["error"] == "cost cap reached"]
+    assert len(done) == 1 and len(skipped) == 5  # paid runs go one at a time, so the cap stops the rest
+    assert all(r["provenance"]["provider"] == "anthropic" for r in done)
+    assert code == 1  # skipped rows count as errors

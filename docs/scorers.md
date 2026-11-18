@@ -1,0 +1,82 @@
+# Scorers
+
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else. Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. All are version `1`.
+
+Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
+
+**Word matching.** English matches a word to a source word exactly, or with a trailing "s" added or removed. Swedish also matches by containment: a word matches a source word when one contains the other and the shorter has at least four letters, so *regissör* matches *filmregissören* and *film* matches *filmen*. Containment is lenient by design because Swedish forms compounds freely; it also means *film* matches *Filmindustri*.
+
+**Named items.** A *name* is a capitalised word of two or more letters that is not the first word of its sentence. An *acronym* is a word of two or more capitals. A *number* is a run of digits. The first word of a sentence is skipped because a capital there proves nothing.
+
+## Terms
+
+Score name: `terms`.
+
+Share of the case's domain terms that appear spelled right. Higher is better. Skipped when the case lists no terms.
+
+- Each term is compared with every window of the same number of words in the output, ignoring case.
+- *Correct*: a window equals the term (Swedish single words also count when contained in an output word of the same or longer length).
+- *Misspelled*: no exact match, but a window is within edit distance 1 (terms shorter than eight characters) or 2 (longer) of the term. The found spelling is reported.
+- *Missing*: anything else.
+- Value = correct / number of terms. Details list the three groups.
+
+Limit: a term found only as part of a longer wrong word is missing, not misspelled. A term that is a common word (for example *Alma*) matches wherever the word appears.
+
+## Grounding
+
+Score name: `grounding`.
+
+Share of the output's sentences that the sources support. Higher is better. Skipped when the case has no sources, or the output has no sentence with content words.
+
+- A sentence is *grounded* when at least 80 % of its content words are found in the sources and none of its numbers, names or acronyms is missing from them.
+- Sentences without content words (for example "It is.") are not counted.
+- Value = grounded sentences / counted sentences. Details list the ungrounded sentences.
+
+Prior work: the idea of checking that entities in a summary occur in its source is entity precision from Nan et al., *Entity-level Factual Consistency of Abstractive Text Summarization* (EACL 2021). The overlap between output and source words follows the extractive coverage idea of Grusky et al., *Newsroom* (NAACL 2018). Limits: this is a word-set check, not the fragment-level coverage and density of Grusky et al., and it does not read meaning. A sentence that reuses source words to say something the source does not say passes. A correct paraphrase with different words fails. It finds unsupported words, not unsupported claims.
+
+## Unsupported items
+
+Score name: `unsupported`.
+
+Count of numbers, names and acronyms in the output that the sources lack. Lower is better. Skipped when the case has no sources.
+
+- Numbers must appear in the sources as the same string. Names and acronyms use the word matching above.
+- Value = distinct numbers + distinct names + distinct acronyms. Details list each group, for reading.
+
+Limits: a name made of several words counts once per word. Capitalisation proves nothing at the start of a sentence, so a name there is not checked. Names the sources spell differently (a nickname) are flagged. It cannot see a wrong fact made of supported words.
+
+## Questions
+
+Score name: `questions`.
+
+Share of the case's `?` questions that are answered or left open as expected. Higher is better. Skipped when the case lists no questions.
+
+- A question marked `answerable: true` should be answered; `answerable: false` (the sources cannot answer it) should be left open.
+- An answer counts as answered when its text is not empty and `open` is not true. A question missing from the output counts as open.
+- Value = matches / questions. Details name each mismatch as `invented_answer` (answered when it should be open) or `missed_answer`.
+
+Limit: it checks that the program answered, not that the answer is right. Pair it with `grounding` on the answer text if that matters.
+
+## Citations
+
+Score name: `citations`.
+
+Share of citations that point to a slide or page that exists. Higher is better. Skipped when the case gives no `slide_count` or the output cites nothing.
+
+- Recognised: `[slide 3]`, `[slides 2-4]`, `[slide 1, 2 and 5]`, and the Swedish and short forms `bild`, `bilder`, `sida`, `sidor`, `page`, `p`, `s`. A range counts both ends.
+- A citation is valid when 1 ≤ number ≤ `slide_count`.
+- Value = valid / all. Details list the invalid numbers.
+
+Prior work: citation precision and recall are defined in Gao et al., *Enabling Large Language Models to Generate Text with Citations* (ALCE, EMNLP 2023), which also checks that the cited passage entails the claim with a trained model. This scorer checks only that the cited slide exists, not that it supports the sentence.
+
+## Structure
+
+Score names: `structure_f1` and `structure_error`.
+
+Compare the counts of structure in the note with the case's `expected_structure`. Counted kinds: `headings` (lines starting with `#`), `bullets` (lines starting with `-`, `*` or `+`) and `citations` (see above).
+
+- Per kind, true positives = min(found, expected). Summed over kinds: TP, found and expected.
+- Precision = TP / found, recall = TP / expected, F1 = 2·TP / (found + expected). An empty found and expected is 1.
+- `structure_f1` is the F1 (higher is better). `structure_error` is the sum over kinds of |found − expected| (lower is better). Details give precision, recall and both counts.
+
+Limit: counts only. A note with the right number of bullets in the wrong order or with the wrong content scores 1.

@@ -1,0 +1,66 @@
+{
+  "wrong_year": {
+    "label": "a year that the sources contradict",
+    "replace": [
+      [
+        "in 1966 for",
+        "in 1967 for"
+      ]
+    ]
+  },
+  "invented_name": {
+    "label": "a person who is not in the sources",
+    "replace": [
+      [
+        "Liv Ullmann",
+        "Britt Nordlund"
+      ]
+    ]
+  },
+  "misspelled_title": {
+    "label": "a misspelled title in the heading",
+    "replace": [
+      [
+        "# Persona",
+        "# Personna"
+      ]
+    ]
+  },
+  "unsupported_claim": {
+    "label": "a claim the sources do not support",
+    "replace": [
+      [
+        "The film opened in Sweden in August.",
+        "The film was shot in colour."
+      ]
+    ]
+  },
+  "bad_citation": {
+    "label": "a citation to a slide that does not exist",
+    "replace": [
+      [
+        "August. [slide 1]",
+        "August. [slide 9]"
+      ]
+    ]
+  },
+  "missing_bullet": {
+    "label": "a point left out of the note",
+    "replace": [
+      [
+        "- Ingmar Bergman wrote and directed the film in 1966 for Svensk Filmindustri. [slide 1]\n",
+        ""
+      ]
+    ]
+  },
+  "answered_unanswerable": {
+    "label": "an answer given to a question the sources cannot answer",
+    "replace": [],
+    "answers": {
+      "q2": {
+        "answer": "Ingrid Thulin played the doctor.",
+        "open": false
+      }
+    }
+  }
+}

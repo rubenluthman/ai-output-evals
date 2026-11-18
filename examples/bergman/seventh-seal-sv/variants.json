@@ -1,0 +1,66 @@
+{
+  "wrong_year": {
+    "label": "a year that the sources contradict",
+    "replace": [
+      [
+        "1957 för",
+        "1958 för"
+      ]
+    ]
+  },
+  "invented_name": {
+    "label": "a person who is not in the sources",
+    "replace": [
+      [
+        "Bengt Ekerot",
+        "Folke Wennerhag"
+      ]
+    ]
+  },
+  "misspelled_title": {
+    "label": "a misspelled title in the heading",
+    "replace": [
+      [
+        "# Det sjunde inseglet (The Seventh Seal)",
+        "# Det sjunde inseglt (The Seventh Seel)"
+      ]
+    ]
+  },
+  "unsupported_claim": {
+    "label": "a claim the sources do not support",
+    "replace": [
+      [
+        "I Cannes 1957 fick filmen juryns specialpris.",
+        "Filmen vann en Oscar för bästa utländska film."
+      ]
+    ]
+  },
+  "bad_citation": {
+    "label": "a citation to a slide that does not exist",
+    "replace": [
+      [
+        "specialpris. [bild 4]",
+        "specialpris. [bild 7]"
+      ]
+    ]
+  },
+  "missing_bullet": {
+    "label": "a point left out of the note",
+    "replace": [
+      [
+        "- Väpnaren Jöns spelas av Gunnar Björnstrand. [bild 2]\n",
+        ""
+      ]
+    ]
+  },
+  "answered_unanswerable": {
+    "label": "an answer given to a question the sources cannot answer",
+    "replace": [],
+    "answers": {
+      "q2": {
+        "answer": "Den kostade ungefär två miljoner kronor.",
+        "open": false
+      }
+    }
+  }
+}

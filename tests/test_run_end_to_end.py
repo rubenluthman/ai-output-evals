@@ -215,3 +215,58 @@ def test_a_paid_run_that_crashes_is_charged_its_estimate(tmp_path, monkeypatch):
     except Exception:
         pass  # how Inspect surfaces the crash does not matter here, only what the ledger charged
     assert charged and charged[0][0] is None and charged[0][1] > 0
+
+
+def _make_cases(root, n=2):
+    for i in range(n):
+        d = root / f"c{i}"
+        d.mkdir(parents=True)
+        (d / "case.json").write_text(json.dumps({"id": f"c{i}"}))
+
+
+def _lock_program(tmp_path):
+    """A program that fails if another copy holds the lock file, and holds it for a short time."""
+    lock = tmp_path / "lock"
+    prog = tmp_path / "locker.py"
+    prog.write_text(
+        "import os, sys, time, json\n"
+        f"lock = {str(lock)!r}\n"
+        "try:\n"
+        "    fd = os.open(lock, os.O_CREAT | os.O_EXCL)\n"
+        "except FileExistsError:\n"
+        "    sys.exit(7)\n"
+        "time.sleep(0.4)\n"
+        "os.close(fd); os.remove(lock)\n"
+        "out = sys.argv[2]\n"
+        "open(os.path.join(out, 'output.json'), 'w').write(json.dumps({'note': '', 'answers': []}))\n"
+    )
+    return f"{sys.executable} {prog} {{case}} {{out}}"
+
+
+def test_parallel_one_never_overlaps_runs(tmp_path):
+    cases = tmp_path / "cases"
+    _make_cases(cases)
+    code, run = run_cli(tmp_path, "--parallel", "1", "--repeats", "2", cmd=_lock_program(tmp_path), cases=cases)
+    assert len(run["rows"]) == 4
+    assert [r["error"] for r in run["rows"] if r["error"]] == []
+    assert code == 0
+
+
+def test_without_parallel_the_lock_program_does_overlap(tmp_path):
+    """Control: the check above can fail, so it proves something."""
+    cases = tmp_path / "cases"
+    _make_cases(cases)
+    code, run = run_cli(tmp_path, "--repeats", "2", cmd=_lock_program(tmp_path), cases=cases)
+    assert code == 1 and any("exit 7" in (r["error"] or "") for r in run["rows"])
+
+
+def test_parallel_zero_is_refused(tmp_path, capsys):
+    code, run = run_cli(tmp_path, "--parallel", "0")
+    assert code == 3 and run is None
+    assert "--parallel must be 1 or more" in capsys.readouterr().err
+
+
+def test_paid_with_parallel_above_one_is_refused(tmp_path, capsys):
+    code, run = run_cli(tmp_path, "--paid", "anthropic", "--model", "claude-sonnet-5-5", "--max-cost", "1", "--parallel", "2")
+    assert code == 3 and run is None
+    assert "one case at a time" in capsys.readouterr().err

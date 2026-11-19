@@ -104,6 +104,8 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 
 `facit run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance` and `error`. Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
 
+Use `--parallel N` to run at most N programs at once, repeats included. `--parallel 1` runs them strictly one after another, which a program that loads a large local model needs. N must be 1 or more. Without the option, Inspect decides how many run at once. A paid run always goes one at a time, so `--paid` with `--parallel` above 1 is refused.
+
 ## Scorers
 
 Seven scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `facit compare` refuses to compare different versions.

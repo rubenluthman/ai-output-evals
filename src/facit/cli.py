@@ -23,6 +23,12 @@ def _cmd_run(a: argparse.Namespace) -> int:
     except ImportError:
         print("facit run needs Inspect AI: pip install 'facit-eval[inspect]'", file=sys.stderr)
         return 2
+    if a.parallel is not None and a.parallel < 1:
+        print("refused: --parallel must be 1 or more", file=sys.stderr)
+        return 3
+    if a.paid and a.parallel is not None and a.parallel > 1:
+        print("refused: a paid run goes one case at a time; drop --parallel or set it to 1", file=sys.stderr)
+        return 3
     provider = a.paid or a.provider
     if a.paid:
         try:
@@ -52,7 +58,10 @@ def _cmd_run(a: argparse.Namespace) -> int:
         print("refused: a paid provider needs --paid", file=sys.stderr)
         return 3
     # A paid run goes one case at a time, so the cap is checked before every program start.
+    # Inspect counts every repeat (epoch) as a sample, so max_samples caps programs running at once.
     limits = {"max_samples": 1, "max_tasks": 1} if a.paid else {}
+    if a.parallel is not None:
+        limits = {"max_samples": a.parallel, "max_tasks": 1}
     logs = inspect_eval(task, model="mockllm/model", log_dir=a.log_dir, display="none", **limits)
     rows = [r for log in logs for r in rows_from_log(log)]
     run = write_run(rows, a.out)
@@ -123,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--model", help="model the paid run is priced as")
     r.add_argument("--max-cost", type=float, help="hard cap in USD")
     r.add_argument("--est-output-tokens", type=int, default=4000)
+    r.add_argument("--parallel", type=int, default=None, metavar="N", help="run at most N programs at once, repeats included (default: Inspect's own limit; a paid run always uses 1)")
     r.add_argument("--timeout", type=int, default=300)
     r.add_argument("--out", default="run.json")
     r.add_argument("--log-dir", default="logs")

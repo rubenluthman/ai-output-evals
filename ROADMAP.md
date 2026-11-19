@@ -2,7 +2,7 @@
 
 ## Active
 
-- [ ] Hook a first program into `facit run` and commit synthetic cases for it.
+- [x] Hook a first program into `facit run` and commit synthetic cases for it.
 
 ## Icebox
 
@@ -15,3 +15,4 @@
 - [ ] Public release: visibility, `CONTRIBUTING.md` with a CI prose check (move README's Development and House style sections into it), `CITATION.cff`, citable archive.
 - [ ] Replay of paid calls for any language, for example through a recording proxy.
 - [ ] A concurrency limit for free runs, so programs that load a large local model can run one case at a time without a wrapper script that calls `facit run` once per case.
+- [ ] `unsupported` counts a program's fixed section headings (such as "Executive Summary") as names the sources lack, which also lowers `grounding`. Let a suite or case list template words to ignore, or skip headings.

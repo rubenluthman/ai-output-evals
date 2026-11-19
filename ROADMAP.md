@@ -14,3 +14,4 @@
 - [ ] Validation of the scorers against human judgement, mostly English.
 - [ ] Public release: visibility, `CONTRIBUTING.md` with a CI prose check (move README's Development and House style sections into it), `CITATION.cff`, citable archive.
 - [ ] Replay of paid calls for any language, for example through a recording proxy.
+- [ ] A concurrency limit for free runs, so programs that load a large local model can run one case at a time without a wrapper script that calls `facit run` once per case.

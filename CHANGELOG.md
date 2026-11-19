@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-19
+
+- `fixed_lines` in a case lists lines a program writes in every note, such as its section headings; `grounding` and `unsupported` leave them out. Both scorers are now version 2, so baselines from earlier releases must be rebuilt.
+- `facit run --parallel N` runs at most N programs at once, repeats included. Paid runs stay at one at a time.
+
 ## [0.1.3] - 2026-11-19
 
 - Commit checks (secrets, paths, emails, links, house style, decision records, version guard) come from the shared commit-checks package instead of a script in this repository.

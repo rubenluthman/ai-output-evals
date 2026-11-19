@@ -1,6 +1,6 @@
 [project]
 name = "facit-eval"
-version = "0.1.3"
+version = "0.2.0"
 description = "Deterministic scorers, a command runner and a baseline diff for checking the output of AI programs, as an Inspect AI extension."
 readme = "README.md"
 license = "MIT"

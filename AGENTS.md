@@ -2,7 +2,7 @@
 
 Deterministic scorers, a command runner and a baseline diff for AI output, as an extension for Inspect AI. Python 3.13 or newer, managed with `uv`. The scorers in `src/facit/scorers.py` have no dependencies; Inspect is an optional extra.
 
-- Verify with `./scripts/verify_commit.sh` (needs `uv`, `vale`). It runs the tests, checks relative Markdown links, runs the house style check and scans for secrets, home paths and email addresses.
+- Verify with `./scripts/verify_commit.sh` (needs `uv`, `vale`, `gitleaks`). It runs the tests, then the shared commit checks at the release pinned in `.commit-checks.json`: links, house style, decision records, version guard and the secret, home-path, email and private-name scans. Run `scripts/install-hooks.sh` once after cloning. Never copy a generic check into the script.
 - Install the hook once: `git config core.hooksPath .githooks`.
 - A scorer's version changes whenever its definition changes. Update `docs/scorers.md` and the expected scores in `examples/` in the same commit.
 - Expected scores in `examples/*/expected.json` are worked out by hand. Never regenerate them from program output.

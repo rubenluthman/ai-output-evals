@@ -1,0 +1,29 @@
+{
+  "version": "v0.2.2",
+  "commit": "251613b7923d99e493507666c26cbf5c8da48dae",
+  "source": "https://github.com/rubenluthman/commit-checks.git",
+  "visibility": "going-public",
+  "email_allow": [],
+  "allow": [],
+  "release": {
+    "source": {
+      "type": "pyproject",
+      "path": "pyproject.toml"
+    },
+    "changelog": "CHANGELOG.md",
+    "code": [
+      "*.py",
+      "pyproject.toml",
+      "uv.lock"
+    ]
+  },
+  "vale": {
+    "globs": [
+      "*.md",
+      "*.py"
+    ],
+    "exclude": [
+      "examples/*"
+    ]
+  }
+}

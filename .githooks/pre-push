@@ -1,2 +1,5 @@
 #!/usr/bin/env bash
-exec "$(git rev-parse --show-toplevel)/scripts/verify_commit.sh" --history
+# Pushed commits, then the whole history: this repository is written to go public.
+root_cc=$(git rev-parse --show-toplevel) || exit 1
+"$root_cc/scripts/commit-checks" pre-push || exit 1
+"$root_cc/scripts/commit-checks" history || exit 1

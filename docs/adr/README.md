@@ -1,0 +1,9 @@
+# Decision records
+
+A record has `Status: Active | Retired · Date` and the headings Decision, Why, What we gave up, Revisit if. Edit it in place when the decision changes.
+
+## Index
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-money-guard.md) | Programs run without API keys unless a paid run is confirmed | Active |

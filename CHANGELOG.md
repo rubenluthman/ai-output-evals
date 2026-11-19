@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-19
+
+- Commit checks (secrets, paths, emails, links, house style, decision records, version guard) come from the shared commit-checks package instead of a script in this repository.
+
 ## [0.1.2] - 2026-11-18
 
 - A paid run that fails partway is charged its cost estimate, since the program may already have spent money.

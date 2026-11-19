@@ -12,3 +12,8 @@ logs/
 *.p8
 *.p12
 dist/
+
+# Secret files (commit-checks baseline)
+.dev.vars*
+*.mobileprovision
+id_*

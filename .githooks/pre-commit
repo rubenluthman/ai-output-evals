@@ -1,2 +1,5 @@
 #!/usr/bin/env bash
-exec "$(git rev-parse --show-toplevel)/scripts/verify_commit.sh"
+# Shared commit checks first, then the full verification (tests, house style).
+root_cc=$(git rev-parse --show-toplevel) || exit 1
+"$root_cc/scripts/commit-checks" pre-commit || exit 1
+exec "$root_cc/scripts/verify_commit.sh"

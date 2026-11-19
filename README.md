@@ -135,7 +135,7 @@ In an editable install (`uv sync`) Inspect omits the package prefix, so the task
 ## Development
 
 ```bash
-./scripts/verify_commit.sh     # tests, links, house style, secrets and path scan; needs vale
+./scripts/verify_commit.sh     # tests and the shared commit checks; needs uv, vale and gitleaks
 git config core.hooksPath .githooks
 ```
 

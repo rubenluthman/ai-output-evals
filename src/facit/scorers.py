@@ -15,6 +15,7 @@ from typing import Any, Callable
 from .text import (
     Vocabulary,
     content_words,
+    drop_fixed_lines,
     is_number,
     levenshtein,
     numbers,
@@ -35,6 +36,7 @@ class Case:
     terms: list[str] = field(default_factory=list)
     questions: list[dict[str, Any]] = field(default_factory=list)  # {"id", "text", "answerable"}
     expected_structure: dict[str, int] | None = None
+    fixed_lines: list[str] = field(default_factory=list)  # lines the program writes in every note
 
 
 @dataclass
@@ -140,7 +142,7 @@ def _grounding(case: Case, out: Output):
         return None, {"skipped": "case has no sources"}
     vocab, src_numbers = _case_vocab(case)
     grounded, ungrounded = 0, []
-    for s in sentences(out.note):
+    for s in sentences(drop_fixed_lines(out.note, case.fixed_lines)):
         cw = content_words(s, case.language)
         if not cw:
             continue
@@ -161,7 +163,7 @@ def _unsupported(case: Case, out: Output):
         return None, {"skipped": "case has no sources"}
     vocab, src_numbers = _case_vocab(case)
     nums, names, acros = [], [], []
-    for s in sentences(out.note):
+    for s in sentences(drop_fixed_lines(out.note, case.fixed_lines)):
         a, b, c = _unsupported_items(s, vocab, src_numbers)
         nums += a
         names += b
@@ -254,8 +256,8 @@ SCORERS: dict[str, Scorer] = {
     s.name: s
     for s in (
         Scorer("terms", "1", True, _terms),
-        Scorer("grounding", "1", True, _grounding),
-        Scorer("unsupported", "1", False, _unsupported),
+        Scorer("grounding", "2", True, _grounding),
+        Scorer("unsupported", "2", False, _unsupported),
         Scorer("questions", "1", True, _questions),
         Scorer("citations", "1", True, _citations),
         Scorer("structure_f1", "1", True, _structure),

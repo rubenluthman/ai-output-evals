@@ -1,12 +1,14 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else. Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. All are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else. Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `2`; the others are version `1`.
 
 Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
 **Word matching.** English matches a word to a source word exactly, or with a trailing "s" added or removed. Swedish also matches by containment: a word matches a source word when one contains the other and the shorter has at least four letters, so *regissör* matches *filmregissören* and *film* matches *filmen*. Containment is lenient by design because Swedish forms compounds freely; it also means *film* matches *Filmindustri*.
 
 **Named items.** A *name* is a capitalised word of two or more letters that is not the first word of its sentence. An *acronym* is a word of two or more capitals. A *number* is a run of digits. The first word of a sentence is skipped because a capital there proves nothing.
+
+**Fixed lines.** A case may list `fixed_lines`: lines the program writes in every note, such as its section headings. Before `grounding` and `unsupported` read the note, they drop each note line that equals a listed line. A line equals a listed line when the two are the same after removing heading marks (`#`), list markers (`-`, `*`, `+`, `1.`) and surrounding spaces, ignoring case. Only whole lines match: a line that merely contains a listed line, and a heading not in the list, are still checked. The other scorers read the note unchanged.
 
 ## Terms
 
@@ -24,22 +26,24 @@ Limit: a term found only as part of a longer wrong word is missing, not misspell
 
 ## Grounding
 
-Score name: `grounding`.
+Score name: `grounding`. Version `2`.
 
 Share of the output's sentences that the sources support. Higher is better. Skipped when the case has no sources, or the output has no sentence with content words.
 
 - A sentence is *grounded* when at least 80 % of its content words are found in the sources and none of its numbers, names or acronyms is missing from them.
 - Sentences without content words (for example "It is.") are not counted.
+- Lines matching the case's `fixed_lines` are dropped first (see Fixed lines above).
 - Value = grounded sentences / counted sentences. Details list the ungrounded sentences.
 
 Prior work: the idea of checking that entities in a summary occur in its source is entity precision from Nan et al., *Entity-level Factual Consistency of Abstractive Text Summarization* (EACL 2021). The overlap between output and source words follows the extractive coverage idea of Grusky et al., *Newsroom* (NAACL 2018). Limits: this is a word-set check, not the fragment-level coverage and density of Grusky et al., and it does not read meaning. A sentence that reuses source words to say something the source does not say passes. A correct paraphrase with different words fails. It finds unsupported words, not unsupported claims.
 
 ## Unsupported items
 
-Score name: `unsupported`.
+Score name: `unsupported`. Version `2`.
 
 Count of numbers, names and acronyms in the output that the sources lack. Lower is better. Skipped when the case has no sources.
 
+- Lines matching the case's `fixed_lines` are dropped first (see Fixed lines above).
 - Numbers must appear in the sources as the same string. Names and acronyms use the word matching above.
 - Value = distinct numbers + distinct names + distinct acronyms. Details list each group, for reading.
 

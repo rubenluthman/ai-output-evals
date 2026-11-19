@@ -48,6 +48,23 @@ def strip_markup(text: str) -> str:
     return text.replace("*", "").replace("_", " ")
 
 
+def _line_key(line: str) -> str:
+    """A line without heading marks, list markers and surrounding spaces, lower-cased."""
+    line = _LIST_MARKER.sub("", line.strip())
+    return _HEADING_MARK.sub("", line).strip().casefold()
+
+
+def drop_fixed_lines(text: str, fixed_lines: list[str]) -> str:
+    """Remove every line that equals a fixed line, ignoring heading marks, list markers, spaces and case.
+
+    Only whole lines match. A line that merely contains a fixed line stays.
+    """
+    keys = {_line_key(f) for f in fixed_lines or []} - {""}
+    if not keys:
+        return text or ""
+    return "\n".join(l for l in (text or "").splitlines() if _line_key(l) not in keys)
+
+
 def sentences(text: str) -> list[str]:
     """Split on sentence-final punctuation followed by whitespace, and on line breaks."""
     parts = _SENTENCE_END.split(strip_markup(text))

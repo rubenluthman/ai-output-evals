@@ -37,7 +37,7 @@ def test_one_row_per_case_condition_and_repeat(tmp_path):
     assert prov["program"]["git_commit"] == "replay" and prov["provider"] == "replay"
     assert set(prov["input_sha256"]) == {"case.json", "transcript.txt", "slides.md", "reference.md"}
     assert all(len(h) == 64 for h in prov["input_sha256"].values())
-    assert prov["scorer_versions"]["grounding"] == "1"
+    assert prov["scorer_versions"]["grounding"] == "2"
 
 
 def test_planted_error_shows_in_scores_and_compare_flags_it(tmp_path):
@@ -270,3 +270,26 @@ def test_paid_with_parallel_above_one_is_refused(tmp_path, capsys):
     code, run = run_cli(tmp_path, "--paid", "anthropic", "--model", "claude-sonnet-5-5", "--max-cost", "1", "--parallel", "2")
     assert code == 3 and run is None
     assert "one case at a time" in capsys.readouterr().err
+
+def _case_with(tmp_path, extra):
+    import json
+    from facit.runner import load_case
+
+    d = tmp_path / "c"
+    d.mkdir(exist_ok=True)
+    (d / "case.json").write_text(json.dumps({"id": "c", **extra}))
+    return load_case(d)
+
+
+def test_fixed_lines_load_from_case_json(tmp_path):
+    assert _case_with(tmp_path, {"fixed_lines": ["# A", "B"]}).case.fixed_lines == ["# A", "B"]
+    assert _case_with(tmp_path, {"fixed_lines": None}).case.fixed_lines == []
+    assert _case_with(tmp_path, {}).case.fixed_lines == []
+
+
+def test_fixed_lines_that_is_not_a_list_is_refused_naming_the_file(tmp_path):
+    import pytest
+
+    for bad in ("Summary", {"a": 1}, 3, ["ok", 4]):
+        with pytest.raises(ValueError, match=r"c/case\.json.*fixed_lines"):
+            _case_with(tmp_path, {"fixed_lines": bad})

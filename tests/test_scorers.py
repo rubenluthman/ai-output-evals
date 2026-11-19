@@ -154,3 +154,49 @@ def test_structure_empty_expectation():
     case = Case(expected_structure={"headings": 0})
     assert run("structure_f1", case, "text").value == 1.0
     assert run("structure_f1", case, "# T").value == 0.0
+
+
+# ------------------------------------------------------------ fixed lines
+
+FIXED_SOURCES = "Alma talked with the nurse about the film. The doctor spoke softly."
+
+
+def fixed_case(lines):
+    return Case(language="en", sources_text=FIXED_SOURCES, fixed_lines=lines)
+
+
+def test_listed_heading_adds_nothing_to_unsupported_or_grounding():
+    note = "# Executive Summary\nThe nurse talked with Alma.\n"
+    assert run("grounding", fixed_case([]), note).value < 1.0
+    assert run("unsupported", fixed_case([]), note).value > 0.0
+    assert run("grounding", fixed_case(["Executive Summary"]), note).value == 1.0
+    assert run("unsupported", fixed_case(["Executive Summary"]), note).value == 0.0
+
+
+def test_unlisted_heading_with_an_invented_name_still_counts():
+    note = "The nurse talked with Alma.\n# Notes on Zorblat Quux\n"
+    case = fixed_case(["Executive Summary"])
+    r = run("unsupported", case, note)
+    assert r.details["names"] == ["Zorblat", "Quux"]
+    assert run("grounding", case, note).value < 1.0
+
+
+def test_fixed_line_matching_ignores_marks_spaces_and_case_but_needs_the_whole_line():
+    case = fixed_case(["executive summary"])
+    for line in ["# Executive Summary", "##   EXECUTIVE SUMMARY  ", "- Executive summary", "1. Executive Summary"]:
+        assert run("grounding", case, f"The nurse talked with Alma.\n{line}\n").value == 1.0
+    assert run("grounding", case, "The nurse talked with Alma.\nExecutive Summary of Zorblat\n").value < 1.0
+
+
+def test_case_without_fixed_lines_scores_as_before():
+    assert Case().fixed_lines == []
+    note = "# Executive Summary\nThe nurse talked with Alma.\n"
+    plain = Case(language="en", sources_text=FIXED_SOURCES)
+    for name in ("grounding", "unsupported"):
+        assert run(name, fixed_case([]), note).value == run(name, plain, note).value
+
+
+def test_other_scorers_still_see_the_fixed_lines():
+    case = Case(language="en", fixed_lines=["Executive Summary"], expected_structure={"headings": 1}, terms=["Executive Summary"])
+    assert run("structure_f1", case, "# Executive Summary\n").value == 1.0
+    assert run("terms", case, "# Executive Summary\n").value == 1.0

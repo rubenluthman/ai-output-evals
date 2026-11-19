@@ -58,6 +58,11 @@ def load_case(path: str | Path) -> CaseFolder:
     hashed = ["case.json", *sources]
     if data.get("reference"):
         hashed.append(data["reference"])
+    fixed = data.get("fixed_lines")
+    if fixed is None:
+        fixed = []
+    if not isinstance(fixed, list) or not all(isinstance(x, str) for x in fixed):
+        raise ValueError(f"{path}/case.json: fixed_lines must be a list of strings")
     case = Case(
         language=language,
         sources_text="\n".join((path / s).read_text(encoding="utf-8") for s in sources),
@@ -65,6 +70,7 @@ def load_case(path: str | Path) -> CaseFolder:
         terms=list(data.get("terms") or []),
         questions=list(data.get("questions") or []),
         expected_structure=data.get("expected_structure"),
+        fixed_lines=fixed,
     )
     return CaseFolder(path, data, case, {n: sha256_file(path / n) for n in hashed})
 

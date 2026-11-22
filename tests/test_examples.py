@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from facit.replay import build_output
-from facit.runner import find_cases
-from facit.scorers import Output, round6, score_all
+from ai_output_evals.replay import build_output
+from ai_output_evals.runner import find_cases
+from ai_output_evals.scorers import Output, round6, score_all
 
 ROOT = Path(__file__).resolve().parent.parent / "examples" / "bergman"
 CASES = find_cases(ROOT)

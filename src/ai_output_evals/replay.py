@@ -1,6 +1,6 @@
 """A program that replays recorded outputs. It is the ``replay`` provider and the self-test fake.
 
-    python -m facit.replay {case} {out} [--variant NAME]
+    python -m ai_output_evals.replay {case} {out} [--variant NAME]
 
 With no variant (or ``reference``) it emits the case's reference note and the expected answers. A variant
 is a named edit of that output listed in the case's ``variants.json``; it exists to plant a known error.
@@ -43,10 +43,10 @@ def build_output(case_dir: Path, variant: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m facit.replay")
+    ap = argparse.ArgumentParser(prog="python -m ai_output_evals.replay")
     ap.add_argument("case")
     ap.add_argument("out")
-    ap.add_argument("--variant", default=os.environ.get("FACIT_VARIANT", "reference"))
+    ap.add_argument("--variant", default=os.environ.get("AI_OUTPUT_EVALS_VARIANT", "reference"))
     a = ap.parse_args(argv)
     result = build_output(Path(a.case), a.variant)
     out = Path(a.out)

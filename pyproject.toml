@@ -1,6 +1,6 @@
 [project]
-name = "facit-eval"
-version = "0.2.0"
+name = "ai-output-evals"
+version = "0.3.0"
 description = "Deterministic scorers, a command runner and a baseline diff for checking the output of AI programs, as an Inspect AI extension."
 readme = "README.md"
 license = "MIT"
@@ -12,10 +12,10 @@ dependencies = []
 inspect = ["inspect-ai>=0.3.291", "pandas>=3", "pyarrow"]
 
 [project.scripts]
-facit = "facit.cli:main"
+ai-output-evals = "ai_output_evals.cli:main"
 
 [project.entry-points.inspect_ai]
-facit = "facit.inspect_ext"
+ai_output_evals = "ai_output_evals.inspect_ext"
 
 [dependency-groups]
 dev = ["pytest>=8", "inspect-ai>=0.3.291", "pandas>=3", "pyarrow"]
@@ -25,7 +25,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/facit"]
+packages = ["src/ai_output_evals"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

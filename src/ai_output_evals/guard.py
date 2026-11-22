@@ -136,10 +136,10 @@ def build_env(
                 break
         else:
             raise GuardError(f"{' or '.join(plan.provider.env_vars)} is not set")
-        env["FACIT_PROVIDER"] = plan.provider.name
-        env["FACIT_MODEL"] = plan.model
+        env["AI_OUTPUT_EVALS_PROVIDER"] = plan.provider.name
+        env["AI_OUTPUT_EVALS_MODEL"] = plan.model
     else:
-        env["FACIT_PROVIDER"] = provider_name
+        env["AI_OUTPUT_EVALS_PROVIDER"] = provider_name
     return env
 
 

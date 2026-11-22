@@ -1,6 +1,6 @@
 import pytest
 
-from facit.compare import BASELINE_SCHEMA, RUN_SCHEMA, CompareError, compare, make_baseline
+from ai_output_evals.compare import BASELINE_SCHEMA, RUN_SCHEMA, CompareError, compare, make_baseline
 
 VERSIONS = {"grounding": "1", "unsupported": "1"}
 

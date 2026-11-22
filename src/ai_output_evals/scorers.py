@@ -1,7 +1,7 @@
 """Deterministic, label-free scorers. Pure Python, no dependencies, no network.
 
 Every scorer has a name and a version. Bump the version whenever its definition changes, so numbers
-produced by different definitions are never compared (``facit compare`` refuses to).
+produced by different definitions are never compared (``ai-output-evals compare`` refuses to).
 Formulas, limits and the prior work each one follows are in docs/scorers.md.
 """
 

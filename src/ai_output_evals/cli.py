@@ -1,4 +1,4 @@
-"""Command line: ``facit run | score | baseline | compare | prices``."""
+"""Command line: ``ai-output-evals run | score | baseline | compare | prices``."""
 
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ def _cmd_run(a: argparse.Namespace) -> int:
         from inspect_ai import eval as inspect_eval
 
         from .export import rows_from_log, write_run
-        from .inspect_ext import facit_cases
+        from .inspect_ext import eval_cases
     except ImportError:
-        print("facit run needs Inspect AI: pip install 'facit-eval[inspect]'", file=sys.stderr)
+        print("ai-output-evals run needs Inspect AI: pip install 'ai-output-evals[inspect]'", file=sys.stderr)
         return 2
     if a.parallel is not None and a.parallel < 1:
         print("refused: --parallel must be 1 or more", file=sys.stderr)
@@ -40,7 +40,7 @@ def _cmd_run(a: argparse.Namespace) -> int:
             print(f"refused: provider {a.paid!r} is {kind}, not paid; drop --paid", file=sys.stderr)
             return 3
     try:
-        task = facit_cases(
+        task = eval_cases(
             cases=a.cases,
             cmd=a.cmd,
             condition=a.condition,
@@ -118,8 +118,8 @@ def _cmd_prices(_: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="facit", description=__doc__)
-    ap.add_argument("--version", action="version", version=f"facit {__version__}")
+    ap = argparse.ArgumentParser(prog="ai-output-evals", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"ai-output-evals {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
 
     r = sub.add_parser("run", help="run a program over case folders and score it")

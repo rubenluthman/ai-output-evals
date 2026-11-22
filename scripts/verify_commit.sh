@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verification for facit: the tests, then the shared commit checks (links, house style, secrets, paths,
+# Verification for ai-output-evals: the tests, then the shared commit checks (links, house style, secrets, paths,
 # emails, private names, decision records, version guard, hooks).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

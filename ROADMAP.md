@@ -2,9 +2,9 @@
 
 ## Active
 
-- [x] Hook a first program into `facit run` and commit synthetic cases for it.
+- [x] Hook a first program into `ai-output-evals run` and commit synthetic cases for it.
 - [x] `unsupported` counts a program's fixed section headings (such as "Executive Summary") as names the sources lack, which also lowers `grounding`. Let a suite or case list template words to ignore, or skip headings.
-- [x] A concurrency limit for free runs, so programs that load a large local model can run one case at a time without a wrapper script that calls `facit run` once per case.
+- [x] A concurrency limit for free runs, so programs that load a large local model can run one case at a time without a wrapper script that calls `ai-output-evals run` once per case.
 
 ## Icebox
 

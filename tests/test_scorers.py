@@ -1,7 +1,7 @@
 """Hand-worked cases for each scorer, including Swedish and edge cases."""
 
-from facit.scorers import SCORERS, Case, Output, citation_numbers, count_structure
-from facit.text import Vocabulary, levenshtein, sentences
+from ai_output_evals.scorers import SCORERS, Case, Output, citation_numbers, count_structure
+from ai_output_evals.text import Vocabulary, levenshtein, sentences
 
 
 def run(name, case, note="", answers=None):

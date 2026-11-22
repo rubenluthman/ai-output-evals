@@ -1,6 +1,6 @@
 """Run-to-run comparison against a committed baseline. Pure Python.
 
-A run file (``facit run`` writes it) holds one row per case, condition and repeat. A baseline summarises a
+A run file (``ai-output-evals run`` writes it) holds one row per case, condition and repeat. A baseline summarises a
 run as a mean and spread per condition, case and score. ``compare`` flags a case as worse only when the
 change exceeds both the tolerance and twice the larger spread seen in either run, so repeat noise is not
 reported as change. Scores whose versions differ are never compared.
@@ -16,8 +16,8 @@ from typing import Any
 
 from .scorers import SCORERS
 
-RUN_SCHEMA = "facit-run-1"
-BASELINE_SCHEMA = "facit-baseline-1"
+RUN_SCHEMA = "ai-output-evals-run-1"
+BASELINE_SCHEMA = "ai-output-evals-baseline-1"
 
 
 class CompareError(Exception):
@@ -47,7 +47,7 @@ def error_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def make_baseline(run: dict[str, Any]) -> dict[str, Any]:
     if run.get("schema") != RUN_SCHEMA:
-        raise CompareError("not a facit run file")
+        raise CompareError("not an ai-output-evals run file")
     entries = [
         {"condition": c, "case": case, "score": s, **stats}
         for (c, case, s), stats in sorted(summarise(run["rows"]).items())
@@ -107,7 +107,7 @@ class Report:
 
 def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.0) -> Report:
     if run.get("schema") != RUN_SCHEMA or baseline.get("schema") != BASELINE_SCHEMA:
-        raise CompareError("expected a facit run file and a facit baseline file")
+        raise CompareError("expected an ai-output-evals run file and an ai-output-evals baseline file")
     for name, version in baseline["scorer_versions"].items():
         if run["scorer_versions"].get(name) != version:
             raise CompareError(

@@ -1,7 +1,7 @@
 import pytest
 
-from facit import guard
-from facit.providers import Provider, get_provider, register_provider
+from ai_output_evals import guard
+from ai_output_evals.providers import Provider, get_provider, register_provider
 
 PARENT = {
     "PATH": "/usr/bin",
@@ -14,14 +14,14 @@ PARENT = {
     "AWS_SECRET_ACCESS_KEY": "aws-fake",
     "GITHUB_TOKEN": "ghp_fake",
     "MY_SERVICE_PASSWORD": "pw",
-    "FACIT_CONDITION": "a",
+    "AI_OUTPUT_EVALS_CONDITION": "a",
 }
 
 
 def test_keys_are_removed_by_default():
     env = guard.build_env(PARENT)
-    assert set(env) == {"PATH", "HOME", "LANG", "FACIT_CONDITION", "FACIT_PROVIDER"}
-    assert env["FACIT_PROVIDER"] == "replay"
+    assert set(env) == {"PATH", "HOME", "LANG", "AI_OUTPUT_EVALS_CONDITION", "AI_OUTPUT_EVALS_PROVIDER"}
+    assert env["AI_OUTPUT_EVALS_PROVIDER"] == "replay"
 
 
 def test_scrub_reports_what_it_removed():
@@ -82,7 +82,7 @@ def test_paid_env_passes_exactly_one_key_and_only_after_confirmation():
     env = guard.build_env(PARENT, p, confirmed=True, provider_name="anthropic")
     assert env["ANTHROPIC_API_KEY"] == "sk-ant-fake"
     assert not {"OPENAI_API_KEY", "GEMINI_API_KEY", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY"} & set(env)
-    assert env["FACIT_PROVIDER"] == "anthropic" and env["FACIT_MODEL"] == "claude-sonnet-5-5"
+    assert env["AI_OUTPUT_EVALS_PROVIDER"] == "anthropic" and env["AI_OUTPUT_EVALS_MODEL"] == "claude-sonnet-5-5"
 
 
 def test_paid_env_refuses_when_the_key_is_not_set():
@@ -120,7 +120,7 @@ def test_new_providers_plug_in():
     register_provider(Provider("local-test", "local"))
     assert get_provider("local-test").kind == "local"
     env = guard.build_env(PARENT, provider_name="local-test")
-    assert "ANTHROPIC_API_KEY" not in env and env["FACIT_PROVIDER"] == "local-test"
+    assert "ANTHROPIC_API_KEY" not in env and env["AI_OUTPUT_EVALS_PROVIDER"] == "local-test"
 
 
 def test_overlapping_runs_cannot_pass_the_cap_together():

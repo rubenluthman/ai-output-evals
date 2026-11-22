@@ -1,6 +1,6 @@
 # Architecture
 
-`facit` has a dependency-free core and a thin Inspect layer.
+`ai-output-evals` has a dependency-free core and a thin Inspect layer.
 
 ## Parts
 
@@ -11,17 +11,17 @@
 | `runner.py` | Case folders, argument substitution, reading `output.json`, provenance |
 | `replay.py` | A program that replays recorded outputs; the `replay` provider and the self-test fake |
 | `guard.py`, `providers.py` | Key removal, paid-run plan and confirmation, spend ledger, dated price table |
-| `inspect_ext.py` | The `facit_cases` task and `facit` scorer, registered through the `inspect_ai` entry point |
+| `inspect_ext.py` | The `eval_cases` task and `output_evals` scorer, registered through the `inspect_ai` entry point |
 | `export.py` | Inspect logs to the tidy run file |
 | `compare.py` | Baseline summary and run-to-run comparison, pure Python |
-| `cli.py` | `facit run`, `score`, `baseline`, `compare`, `prices` |
+| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `compare`, `prices` |
 
 ## Data flow
 
-1. `facit run` builds the task. For a paid run the task constructor shows the estimate and requires the typed confirmation, then builds the program environment with keys removed.
+1. `ai-output-evals run` builds the task. For a paid run the task constructor shows the estimate and requires the typed confirmation, then builds the program environment with keys removed.
 2. Inspect runs one sample per case and repeat. The solver starts the program through Inspect's `subprocess` helper, reads `output.json` and records provenance.
 3. The scorer calls the pure scorers and stores values, versions and details in the sample's score.
-4. `export.py` writes `run.json`, one row per case, condition and repeat. `facit baseline` summarises it; `facit compare` checks a run against the summary.
+4. `export.py` writes `run.json`, one row per case, condition and repeat. `ai-output-evals baseline` summarises it; `ai-output-evals compare` checks a run against the summary.
 
 Inspect is used with the `mockllm` model because the solver never calls a model; the program under test does whatever it does outside Inspect.
 
@@ -31,5 +31,5 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 |---|---|---|
 | Case folder | Case authors | `case.json` plus files, see README |
 | `output.json` | Program authors | `note`, `answers`, `meta`, see README |
-| `run.json` | Analysts | schema `facit-run-1` |
-| `baseline.json` | Reviewers, committed | schema `facit-baseline-1` |
+| `run.json` | Analysts | schema `ai-output-evals-run-1` |
+| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1` |

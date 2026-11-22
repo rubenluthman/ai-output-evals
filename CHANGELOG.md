@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-22
+
+- Breaking: `facit` is now `ai-output-evals`. The distribution is `ai-output-evals`, the import is `ai_output_evals`, the command is `ai-output-evals`, and `python -m ai_output_evals.replay` replaces `python -m facit.replay`.
+- Breaking: the Inspect task `facit_cases` is now `eval_cases` and the scorer `facit` is now `output_evals`: `inspect eval ai_output_evals/eval_cases`. The environment variables are now `AI_OUTPUT_EVALS_*`.
+- Breaking: the schema ids are now `ai-output-evals-run-1` and `ai-output-evals-baseline-1`, and the row field `facit_version` is `ai_output_evals_version`. Existing baselines must be rewritten with the new id.
+
 ## [0.2.0] - 2026-11-19
 
 - `fixed_lines` in a case lists lines a program writes in every note, such as its section headings; `grounding` and `unsupported` leave them out. Both scorers are now version 2, so baselines from earlier releases must be rebuilt.

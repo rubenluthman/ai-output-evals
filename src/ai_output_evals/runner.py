@@ -116,7 +116,7 @@ def provenance(
 ) -> dict[str, Any]:
     """Everything needed to say exactly what produced a score."""
     return {
-        "facit_version": __version__,
+        "ai_output_evals_version": __version__,
         "command": command,
         "provider": provider,
         "program": {k: meta.get(k) for k in PROGRAM_META_KEYS},
@@ -136,8 +136,8 @@ class RunResult:
 
 
 def run_case_sync(template: str, folder: CaseFolder, env: Mapping[str, str], timeout: float = 300) -> RunResult:
-    """Run the program once, without Inspect. Used by tests and by ``facit score-run``."""
-    with tempfile.TemporaryDirectory(prefix="facit-") as d:
+    """Run the program once, without Inspect. Used by tests and by ``ai-output-evals score-run``."""
+    with tempfile.TemporaryDirectory(prefix="ai-output-evals-") as d:
         out = Path(d)
         t0 = time.monotonic()
         try:

@@ -1,6 +1,6 @@
-# Facit
+# AI output evals
 
-*Facit* is Swedish for answer key. The package checks the output of programs that use AI: it runs any command-line program over a folder of saved examples, scores what comes out, and compares a run with a committed baseline.
+The package checks the output of programs that use AI: it runs any command-line program over a folder of saved examples, scores what comes out, and compares a run with a committed baseline.
 
 It is an extension for [Inspect AI](https://inspect.aisi.org.uk/) (MIT licence, UK AI Security Institute), which does the running, repeating and logging. The scorers are plain Python with no dependencies and work without Inspect. Nothing here calls a model, so a run costs nothing unless you opt in to a paid provider (see [Money guard](#money-guard)).
 
@@ -9,43 +9,41 @@ What it adds to Inspect:
 - Scorers that need no labels and no model, deterministic, for English and Swedish: [docs/scorers.md](docs/scorers.md).
 - A task that runs any program on a case folder, with `{case}` and `{out}` placeholders.
 - A money guard: programs run without API keys unless you pass one provider's key on purpose, with a cost cap.
-- A baseline diff: `facit compare` marks the cases that got worse and ignores noise between repeats.
+- A baseline diff: `ai-output-evals compare` marks the cases that got worse and ignores noise between repeats.
 - Provenance on every row: program commit, model, prompt hash, seed, temperature, token counts and the SHA-256 of each input.
-
-The package is named `facit-eval` on PyPI (the name `facit` is taken); the command and the import are `facit`.
 
 ## Install
 
 Requires Python 3.13 or newer. With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-git clone https://github.com/rubenluthman/facit && cd facit
+git clone https://github.com/rubenluthman/ai-output-evals && cd ai-output-evals
 uv sync                      # installs Inspect AI and the test tools from the lock file
 uv run pytest                # runs the tests
 ```
 
-The scorers alone need nothing: `pip install facit-eval`. The runner needs the extra: `pip install 'facit-eval[inspect]'`.
+The scorers alone need nothing: `pip install ai-output-evals`. The runner needs the extra: `pip install 'ai-output-evals[inspect]'`.
 
 ## Quick start
 
 Run the bundled example set, with a program that replays a recorded output with one planted error, and write a baseline from the clean run:
 
 ```bash
-uv run facit run examples/bergman --cmd "python -m facit.replay {case} {out}" --out clean.json
-uv run facit baseline clean.json -o baseline.json
-uv run facit run examples/bergman --cmd "python -m facit.replay {case} {out} --variant wrong_year" --out run.json
-uv run facit compare run.json baseline.json     # exit code 1: cases got worse
+uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.replay {case} {out}" --out clean.json
+uv run ai-output-evals baseline clean.json -o baseline.json
+uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.replay {case} {out} --variant wrong_year" --out run.json
+uv run ai-output-evals compare run.json baseline.json     # exit code 1: cases got worse
 ```
 
 Score one saved output without Inspect:
 
 ```bash
-uv run facit score examples/bergman/persona-en output.json --details
+uv run ai-output-evals score examples/bergman/persona-en output.json --details
 ```
 
 ## Case folder format
 
-A case is a folder holding `case.json` and the files it names. `facit run` accepts one case folder or a folder of them.
+A case is a folder holding `case.json` and the files it names. `ai-output-evals run` accepts one case folder or a folder of them.
 
 ```json
 {
@@ -103,33 +101,33 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 
 ## Output
 
-`facit run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance` and `error`. Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
+`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance` and `error`. Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
 
 Use `--parallel N` to run at most N programs at once, repeats included. `--parallel 1` runs them strictly one after another, which a program that loads a large local model needs. N must be 1 or more. Without the option, Inspect decides how many run at once. A paid run always goes one at a time, so `--paid` with `--parallel` above 1 is refused.
 
 ## Scorers
 
-Seven scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `facit compare` refuses to compare different versions.
+Seven scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `ai-output-evals compare` refuses to compare different versions.
 
 ## Money guard
 
 By default every API-key-like environment variable (`*_API_KEY`, `*_TOKEN`, `*SECRET*`, `*PASSWORD*`, provider prefixes such as `ANTHROPIC_` and `OPENAI_`, and similar) is removed before the program starts. A paid run is opt-in:
 
 ```bash
-facit run cases/ --cmd "my-program {case} {out}" --paid anthropic --model claude-sonnet-5-5 --max-cost 2.00
+ai-output-evals run cases/ --cmd "my-program {case} {out}" --paid anthropic --model claude-sonnet-5-5 --max-cost 2.00
 ```
 
-It prints a rough estimate from a dated price table (`facit prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
+It prints a rough estimate from a dated price table (`ai-output-evals prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
 
 ## Using the `inspect` command
 
-Installing the package registers `facit/facit_cases` and the `facit` scorer with Inspect. The program runs in a scrubbed environment, so give its full path if it is not on `PATH`:
+Installing the package registers `ai_output_evals/eval_cases` and the `output_evals` scorer with Inspect. The program runs in a scrubbed environment, so give its full path if it is not on `PATH`:
 
 ```bash
-inspect eval facit/facit_cases -T cases=examples/bergman -T cmd="/path/to/python -m facit.replay {case} {out}" --model mockllm/model
+inspect eval ai_output_evals/eval_cases -T cases=examples/bergman -T cmd="/path/to/python -m ai_output_evals.replay {case} {out}" --model mockllm/model
 ```
 
-In an editable install (`uv sync`) Inspect omits the package prefix, so the task is called `facit_cases`. The model is never called; `mockllm/model` only satisfies Inspect.
+The command works the same in an editable install (`uv sync`). The model is never called; `mockllm/model` only satisfies Inspect.
 
 ## Example set
 

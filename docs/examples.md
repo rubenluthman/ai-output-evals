@@ -6,7 +6,7 @@ Each case folder has:
 
 - `transcript.txt` and `slides.md`: a short invented talk and four slides. These are the sources.
 - `reference.md`: the reference note, one heading and six cited bullets, using only what the sources say.
-- `variants.json`: planted errors. Each variant edits the reference output in one place. `python -m facit.replay {case} {out} --variant NAME` emits it.
+- `variants.json`: planted errors. Each variant edits the reference output in one place. `python -m ai_output_evals.replay {case} {out} --variant NAME` emits it.
 - `expected.json`: the expected score of every scorer on the reference note and on every variant.
 - `case.json`: terms, two questions (one the sources cannot answer), slide count and expected structure.
 

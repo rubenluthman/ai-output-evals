@@ -1,7 +1,7 @@
-"""Inspect AI extension: the ``facit_cases`` task and the ``facit`` scorer.
+"""Inspect AI extension: the ``eval_cases`` task and the ``output_evals`` scorer.
 
 Inspect loads this module through the ``inspect_ai`` entry point declared in pyproject.toml, so
-``inspect eval facit/facit_cases -T cases=... -T cmd=...`` works once the package is installed.
+``inspect eval ai_output_evals/eval_cases -T cases=... -T cmd=...`` works once the package is installed.
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
             state.completed = True
             return state
         try:
-            with tempfile.TemporaryDirectory(prefix="facit-") as d:
+            with tempfile.TemporaryDirectory(prefix="ai-output-evals-") as d:
                 out_dir = Path(d)
-                run_env = {**env, "FACIT_CONDITION": state.metadata.get("condition", "")}
+                run_env = {**env, "AI_OUTPUT_EVALS_CONDITION": state.metadata.get("condition", "")}
                 try:
                     result = await subprocess(
                         build_argv(template, folder.path, out_dir), env=run_env, timeout=timeout, capture_output=True
@@ -59,7 +59,7 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
 
 
 @scorer(metrics=[{"*": [mean(), stderr()]}])
-def facit():
+def output_evals():
     async def score(state: TaskState, target: Target) -> Score:
         if state.metadata.get("skipped") or state.metadata.get("error"):
             reason = state.metadata.get("skipped") or state.metadata["error"]
@@ -81,7 +81,7 @@ def facit():
 
 
 @task
-def facit_cases(
+def eval_cases(
     cases: str,
     cmd: str,
     condition: str = "",
@@ -119,7 +119,7 @@ def facit_cases(
     return Task(
         dataset=MemoryDataset(samples),
         solver=run_command(cmd, env, ledger, provider, timeout),
-        scorer=facit(),
+        scorer=output_evals(),
         epochs=epochs,
-        metadata={"facit_condition": condition},
+        metadata={"ai_output_evals_condition": condition},
     )

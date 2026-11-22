@@ -9,10 +9,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from facit import cli  # noqa: E402
+from ai_output_evals import cli  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "bergman"
-REPLAY = f"{sys.executable} -m facit.replay {{case}} {{out}}"
+REPLAY = f"{sys.executable} -m ai_output_evals.replay {{case}} {{out}}"
 
 
 def run_cli(tmp_path, *extra, cmd=REPLAY, cases=EXAMPLES):
@@ -45,7 +45,7 @@ def test_planted_error_shows_in_scores_and_compare_flags_it(tmp_path):
     assert code == 0
     code, bad = run_cli(tmp_path / "bad", cmd=REPLAY + " --variant wrong_year")
     assert code == 0
-    from facit.compare import compare, make_baseline
+    from ai_output_evals.compare import compare, make_baseline
 
     report = compare(bad, make_baseline(good))
     assert not report.ok
@@ -72,8 +72,8 @@ def test_keys_do_not_reach_the_program(tmp_path, monkeypatch):
     code = cli.main(["run", str(case), "--cmd", f"{sys.executable} {spy} {{case}} {{out}}", "--out", str(out), "--log-dir", str(tmp_path / "l")])
     assert code == 0
     # The note is not stored in the run file, so ask the program directly with the same environment.
-    from facit import guard
-    from facit.runner import load_case, run_case_sync
+    from ai_output_evals import guard
+    from ai_output_evals.runner import load_case, run_case_sync
 
     res = run_case_sync(f"{sys.executable} {spy} {{case}} {{out}}", load_case(case), guard.build_env(os.environ))
     assert res.collected.output.note == "leaked: "
@@ -148,16 +148,16 @@ def test_paid_flag_with_a_free_provider_is_refused(tmp_path, capsys, provider):
 
 
 def test_direct_task_refuses_a_cost_cap_on_a_free_provider():
-    from facit import guard
-    from facit.inspect_ext import facit_cases
+    from ai_output_evals import guard
+    from ai_output_evals.inspect_ext import eval_cases
 
     with pytest.raises(guard.GuardError, match="not paid"):
-        facit_cases(cases=str(EXAMPLES), cmd="x", provider="local", max_cost=1.0)
+        eval_cases(cases=str(EXAMPLES), cmd="x", provider="local", max_cost=1.0)
 
 
 def test_null_fields_count_as_missing(tmp_path):
     case = make_case(tmp_path, language=None, terms=None, questions=None, sources=None)
-    from facit.runner import collect_output, load_case
+    from ai_output_evals.runner import collect_output, load_case
 
     folder = load_case(case)
     assert folder.case.language == "en" and folder.case.terms == [] and folder.input_chars == 0
@@ -176,7 +176,7 @@ def test_score_command_accepts_null_note(tmp_path, capsys):
 
 
 def test_unsupported_language_names_the_case_file(tmp_path):
-    from facit.runner import load_case
+    from ai_output_evals.runner import load_case
 
     case = make_case(tmp_path, language="fr")
     with pytest.raises(ValueError, match=r"case/case\.json.*'fr'"):
@@ -184,7 +184,7 @@ def test_unsupported_language_names_the_case_file(tmp_path):
 
 
 def test_a_paid_run_that_crashes_is_charged_its_estimate(tmp_path, monkeypatch):
-    from facit import guard
+    from ai_output_evals import guard
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
@@ -193,7 +193,7 @@ def test_a_paid_run_that_crashes_is_charged_its_estimate(tmp_path, monkeypatch):
     async def crash(*args, **kwargs):
         raise RuntimeError("run cancelled mid-way")
 
-    monkeypatch.setattr("facit.inspect_ext.subprocess", crash)
+    monkeypatch.setattr("ai_output_evals.inspect_ext.subprocess", crash)
     charged = []
     record = guard.Ledger.record
 
@@ -273,7 +273,7 @@ def test_paid_with_parallel_above_one_is_refused(tmp_path, capsys):
 
 def _case_with(tmp_path, extra):
     import json
-    from facit.runner import load_case
+    from ai_output_evals.runner import load_case
 
     d = tmp_path / "c"
     d.mkdir(exist_ok=True)

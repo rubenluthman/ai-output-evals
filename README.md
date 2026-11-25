@@ -137,7 +137,7 @@ The command works the same in an editable install (`uv sync`). The model is neve
 
 ```bash
 ./scripts/verify_commit.sh     # tests and the shared commit checks; needs uv, vale and gitleaks
-git config core.hooksPath .githooks
+scripts/install-hooks.sh       # once after cloning: turns on the tracked hooks
 ```
 
 See [AGENTS.md](AGENTS.md) for the rules every change follows and [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts fit.

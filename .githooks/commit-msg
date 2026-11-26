@@ -1,3 +1,4 @@
-#!/usr/bin/env bash
-root_cc=$(git rev-parse --show-toplevel) || exit 1
-"$root_cc/scripts/commit-checks" commit-msg "$1" || exit 1
+#!/bin/sh
+root=$(git rev-parse --show-toplevel) || exit 1
+"$root/scripts/commit-checks" commit-msg "$1" || exit 1
+# --- repository checks ---

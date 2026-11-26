@@ -1,5 +1,6 @@
-#!/usr/bin/env bash
-# Pushed commits, then the whole history: this repository is written to go public.
-root_cc=$(git rev-parse --show-toplevel) || exit 1
-"$root_cc/scripts/commit-checks" pre-push || exit 1
-"$root_cc/scripts/commit-checks" history || exit 1
+#!/bin/sh
+root=$(git rev-parse --show-toplevel) || exit 1
+"$root/scripts/commit-checks" pre-push || exit 1
+# --- repository checks ---
+# Then the whole history: this repository is written to go public.
+"$root/scripts/commit-checks" history || exit 1

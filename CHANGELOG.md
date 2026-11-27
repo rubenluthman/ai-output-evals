@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.4.0] - Unreleased
+
 ## [0.3.2] - 2026-11-27
 
 - New `ai-output-evals check <cases>` loads and validates case folders and runs nothing, so it costs no money and needs no model.

@@ -17,3 +17,6 @@ dist/
 .dev.vars*
 *.mobileprovision
 id_*
+
+# Private notes and plans
+docs/private/

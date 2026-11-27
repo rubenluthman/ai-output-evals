@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.4.1] - Unreleased
+
 ## [0.4.0] - 2026-11-27
 
 - `baseline` keeps each case's program `prompt_hash`, and `compare` marks worse or better scores whose prompt changed since the baseline. The exit code is unchanged.

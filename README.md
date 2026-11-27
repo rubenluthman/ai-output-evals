@@ -22,7 +22,7 @@ uv sync                      # installs Inspect AI and the test tools from the l
 uv run pytest                # runs the tests
 ```
 
-The scorers alone need nothing: `pip install ai-output-evals`. The runner needs the extra: `pip install 'ai-output-evals[inspect]'`. The `wer` scorer needs `pip install 'ai-output-evals[speech]'` (it installs `jiwer`).
+The scorers alone need nothing: `pip install ai-output-evals`. The runner needs the extra `pip install 'ai-output-evals[inspect]'`, which also brings `jiwer` for the `wer` scorer. With the scorers alone, `wer` needs `pip install 'ai-output-evals[speech]'`.
 
 ## Quick start
 
@@ -35,7 +35,7 @@ uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.rep
 uv run ai-output-evals compare run.json baseline.json     # exit code 1: cases got worse
 ```
 
-Score one saved output without Inspect:
+Score one saved output without Inspect (the bundled cases set `reference_transcript`, so without the runner extra they need `[speech]`):
 
 ```bash
 uv run ai-output-evals score examples/bergman/persona-en output.json --details
@@ -70,7 +70,7 @@ A case is a folder holding `case.json` and the files it names. `ai-output-evals 
 | `questions` | Questions the program answers. `answerable: false` means the sources cannot answer it, so the right output leaves it open. |
 | `expected_structure` | Expected counts of `headings`, `bullets` and `citations` in the note. |
 | `fixed_lines` | Optional list of lines the program writes in every note, such as its section headings. `grounding` and `unsupported` skip a note line that equals a listed line, ignoring heading marks, list markers, surrounding spaces and case. Only whole lines match. |
-| `reference_transcript` | Optional. A file holding the exact words of a recording. The `wer` scorer compares the program's `transcript` with it. Needs `pip install 'ai-output-evals[speech]'`; a case that sets it is refused without that. |
+| `reference_transcript` | Optional. A file holding the exact words of a recording. The `wer` scorer compares the program's `transcript` with it. Needs `jiwer`, which the runner extra brings, or `pip install 'ai-output-evals[speech]'` with the scorers alone; a case that sets it is refused without it. |
 | `recordings` | Optional list of audio file names. Hashed in provenance, never read, so a comparison shows that two speech engines heard the same audio. |
 | `reference` | Optional. The reference note. Only the replay program reads it. |
 

@@ -88,6 +88,28 @@ def test_missing_jiwer_refuses_the_case_and_check_reports_it(tmp_path, monkeypat
     assert "invalid" in capsys.readouterr().out
 
 
+
+def test_missing_jiwer_makes_run_and_score_say_why_in_one_line(tmp_path, monkeypatch, capsys):
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a: None if n == "jiwer" else real(n, *a))
+    write_case(tmp_path, reference_transcript="t.txt")
+    (tmp_path / "output.json").write_text(json.dumps({"note": "n"}), encoding="utf-8")
+    assert cli.main(["score", str(tmp_path), str(tmp_path / "output.json")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("cannot score: ") and "ai-output-evals[speech]" in err and "Traceback" not in err
+    assert cli.main(["run", str(tmp_path), "--cmd", "true {case} {out}", "--out", str(tmp_path / "run.json")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("cannot run: ") and "ai-output-evals[speech]" in err
+    assert not (tmp_path / "run.json").exists()
+
+
+def test_the_runner_extra_brings_jiwer_so_the_bundled_examples_load():
+    import tomllib
+    from pathlib import Path
+
+    meta = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    assert any(d.startswith("jiwer") for d in meta["project"]["optional-dependencies"]["inspect"])
+
 def test_transcript_travels_through_output_json_and_replay(tmp_path):
     out = tmp_path / "out"
     out.mkdir()

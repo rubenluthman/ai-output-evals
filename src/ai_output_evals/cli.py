@@ -54,6 +54,10 @@ def _cmd_run(a: argparse.Namespace) -> int:
     except guard.GuardError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 3
+    except (ValueError, TypeError, AttributeError, OSError) as e:
+        # The same load errors `check` reports; a case that will not load means nothing can run.
+        print(f"cannot run: {e}", file=sys.stderr)
+        return 2
     if a.paid is None and provider != "local" and provider != "replay":
         print("refused: a paid provider needs --paid", file=sys.stderr)
         return 3
@@ -73,8 +77,12 @@ def _cmd_run(a: argparse.Namespace) -> int:
 
 
 def _cmd_score(a: argparse.Namespace) -> int:
-    folder = load_case(a.case)
-    raw = json.loads(Path(a.output).read_text(encoding="utf-8"))
+    try:
+        folder = load_case(a.case)
+        raw = json.loads(Path(a.output).read_text(encoding="utf-8"))
+    except (ValueError, TypeError, AttributeError, OSError) as e:
+        print(f"cannot score: {e}", file=sys.stderr)
+        return 2
     out = Output(raw.get("note") or "", list(raw.get("answers") or []), str(raw.get("transcript") or ""))
     results = score_all(folder.case, out)
     for n, r in results.items():

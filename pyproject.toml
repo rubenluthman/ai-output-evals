@@ -9,7 +9,7 @@ requires-python = ">=3.13"
 dependencies = []
 
 [project.optional-dependencies]
-inspect = ["inspect-ai>=0.3.291", "pandas>=3", "pyarrow"]
+inspect = ["inspect-ai>=0.3.291", "pandas>=3", "pyarrow", "jiwer>=4"]
 speech = ["jiwer>=4"]
 
 [project.scripts]

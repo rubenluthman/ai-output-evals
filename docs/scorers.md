@@ -76,7 +76,7 @@ How far a speech engine's transcript is from what was said, as the share of refe
 
 The `recordings` case field names the audio files. They are hashed in provenance and never read, so a comparison shows that two engines heard the same recordings.
 
-Needs the optional extra: `pip install 'ai-output-evals[speech]'`. A case with `reference_transcript` is refused at load time when `jiwer` is missing, and `ai-output-evals check` reports it as invalid.
+Needs `jiwer`: the runner extra `[inspect]` brings it, and `pip install 'ai-output-evals[speech]'` adds it to the scorers alone. A case with `reference_transcript` is refused at load time when `jiwer` is missing, and `ai-output-evals check` reports it as invalid.
 
 Prior work: word error rate as used in speech recognition evaluation, computed by `jiwer` (MIT licence), which runs on `rapidfuzz`. Limits: a number written as a word does not match the same number in digits (*five* against *5*); there is no check of speaker, timing or punctuation; a hyphenated or compound word is one word, so splitting it counts as an error.
 

@@ -2,6 +2,8 @@
 
 ## [0.4.1] - Unreleased
 
+- `pip install 'ai-output-evals[inspect]'` also installs `jiwer`, so the bundled examples load and run with the runner extra alone. `run` and `score` report a case that will not load in one line and exit 2, instead of a traceback.
+
 ## [0.4.0] - 2026-11-27
 
 - `baseline` keeps each case's program `prompt_hash`, and `compare` marks worse or better scores whose prompt changed since the baseline. The exit code is unchanged.

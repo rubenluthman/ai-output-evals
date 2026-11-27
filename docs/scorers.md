@@ -1,6 +1,6 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else. Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `2`; the others, `language` included, are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `2`; the others, `language` and `wer` included, are version `1`.
 
 Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
@@ -62,6 +62,23 @@ Share of the note's decided sentences that are in the case's language. Higher is
 It names a cause that `grounding` only shows as a low number: a Swedish case that gets an English note.
 
 Prior work: the short-word method of Grefenstette, *Comparing two language identification schemes* (JADT 1995), which tells languages apart by their most common short words. Limits: a short bullet of names and numbers has no stopwords and stays undecided; a mixed sentence goes to whichever language has more stopwords; only languages with a stopword list can be told apart.
+
+## Word error rate
+
+Score name: `wer`. Version `1`. Lower is better.
+
+How far a speech engine's transcript is from what was said, as the share of reference words it got wrong. Skipped when the case has no `reference_transcript`.
+
+- Both texts go through the shared word rule, are lower-cased with `casefold()` and are joined with single spaces, so case and punctuation do not count.
+- `jiwer.process_words` aligns the two word lists and counts substitutions (S), deletions (D) and insertions (I).
+- Value = (S + D + I) / reference words. It can exceed 1. Details: `substitutions`, `deletions`, `insertions`, `reference_words`.
+- An output with no transcript scores 1.0, because every reference word is deleted. It is not skipped, so an engine that writes nothing does not hide.
+
+The `recordings` case field names the audio files. They are hashed in provenance and never read, so a comparison shows that two engines heard the same recordings.
+
+Needs the optional extra: `pip install 'ai-output-evals[speech]'`. A case with `reference_transcript` is refused at load time when `jiwer` is missing, and `ai-output-evals check` reports it as invalid.
+
+Prior work: word error rate as used in speech recognition evaluation, computed by `jiwer` (MIT licence), which runs on `rapidfuzz`. Limits: a number written as a word does not match the same number in digits (*five* against *5*); there is no check of speaker, timing or punctuation; a hyphenated or compound word is one word, so splitting it counts as an error.
 
 ## Questions
 

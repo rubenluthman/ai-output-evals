@@ -71,5 +71,25 @@
         "- The squire Jöns is played by Gunnar Björnstrand. [bild 2]"
       ]
     ]
+  },
+  "misheard_word": {
+    "label": "one word of the recording heard as another",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "för att vinna tid",
+        "för att förlora tid"
+      ]
+    ]
+  },
+  "dropped_words": {
+    "label": "two words of the recording left out",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "fick filmen juryns specialpris",
+        "fick filmen"
+      ]
+    ]
   }
 }

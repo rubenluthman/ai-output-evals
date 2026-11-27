@@ -7,6 +7,7 @@ A case folder holds ``case.json`` plus the files it names. A program is any comm
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import shlex
 import subprocess
@@ -63,6 +64,23 @@ def load_case(path: str | Path) -> CaseFolder:
         fixed = []
     if not isinstance(fixed, list) or not all(isinstance(x, str) for x in fixed):
         raise ValueError(f"{path}/case.json: fixed_lines must be a list of strings")
+    reference_transcript = None
+    if data.get("reference_transcript") is not None:
+        name = data["reference_transcript"]
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{path}/case.json: reference_transcript must be a file name")
+        if importlib.util.find_spec("jiwer") is None:
+            raise ValueError(
+                f"{path}/case.json: reference_transcript needs jiwer: pip install 'ai-output-evals[speech]'"
+            )
+        hashed.append(name)
+        reference_transcript = (path / name).read_text(encoding="utf-8")
+    recordings = data.get("recordings")
+    if recordings is None:
+        recordings = []
+    if not isinstance(recordings, list) or not all(isinstance(x, str) for x in recordings):
+        raise ValueError(f"{path}/case.json: recordings must be a list of file names")
+    hashed.extend(recordings)
     terms = data.get("terms")
     if terms is None:
         terms = []
@@ -77,6 +95,7 @@ def load_case(path: str | Path) -> CaseFolder:
             questions=list(data.get("questions") or []),
             expected_structure=data.get("expected_structure"),
             fixed_lines=fixed,
+            reference_transcript=reference_transcript,
         )
     except ValueError as e:
         raise ValueError(f"{path}/case.json: {e}") from None
@@ -113,7 +132,11 @@ def collect_output(out_dir: Path) -> Collected:
         return Collected(Output(), {}, "program wrote no output.json")
     try:
         raw = json.loads(f.read_text(encoding="utf-8"))
-        out = Output(note=str(raw.get("note") or ""), answers=list(raw.get("answers") or []))
+        out = Output(
+            note=str(raw.get("note") or ""),
+            answers=list(raw.get("answers") or []),
+            transcript=str(raw.get("transcript") or ""),
+        )
         return Collected(out, dict(raw.get("meta") or {}))
     except (ValueError, TypeError, AttributeError) as e:
         return Collected(Output(), {}, f"output.json is not valid: {e}")

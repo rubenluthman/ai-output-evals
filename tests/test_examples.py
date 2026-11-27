@@ -16,7 +16,7 @@ CASES = find_cases(ROOT)
 
 def scores_for(folder, variant):
     raw = build_output(folder.path, variant)
-    results = score_all(folder.case, Output(raw["note"], raw["answers"]))
+    results = score_all(folder.case, Output(raw["note"], raw["answers"], raw["transcript"]))
     return {n: round6(r.value) for n, r in results.items()}
 
 

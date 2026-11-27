@@ -22,7 +22,7 @@ uv sync                      # installs Inspect AI and the test tools from the l
 uv run pytest                # runs the tests
 ```
 
-The scorers alone need nothing: `pip install ai-output-evals`. The runner needs the extra: `pip install 'ai-output-evals[inspect]'`.
+The scorers alone need nothing: `pip install ai-output-evals`. The runner needs the extra: `pip install 'ai-output-evals[inspect]'`. The `wer` scorer needs `pip install 'ai-output-evals[speech]'` (it installs `jiwer`).
 
 ## Quick start
 
@@ -70,6 +70,8 @@ A case is a folder holding `case.json` and the files it names. `ai-output-evals 
 | `questions` | Questions the program answers. `answerable: false` means the sources cannot answer it, so the right output leaves it open. |
 | `expected_structure` | Expected counts of `headings`, `bullets` and `citations` in the note. |
 | `fixed_lines` | Optional list of lines the program writes in every note, such as its section headings. `grounding` and `unsupported` skip a note line that equals a listed line, ignoring heading marks, list markers, surrounding spaces and case. Only whole lines match. |
+| `reference_transcript` | Optional. A file holding the exact words of a recording. The `wer` scorer compares the program's `transcript` with it. Needs `pip install 'ai-output-evals[speech]'`; a case that sets it is refused without that. |
+| `recordings` | Optional list of audio file names. Hashed in provenance, never read, so a comparison shows that two speech engines heard the same audio. |
 | `reference` | Optional. The reference note. Only the replay program reads it. |
 
 A scorer whose input a case does not give is skipped for that case, not scored as zero.
@@ -81,6 +83,7 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 ```json
 {
   "note": "# Title\n\n- A point. [slide 2]\n",
+  "transcript": "Plain text from a speech engine.",
   "answers": [
     {"id": "q1", "answer": "Bibi Andersson plays Alma."},
     {"id": "q2", "answer": "", "open": true}
@@ -97,7 +100,7 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 }
 ```
 
-`note` is Markdown. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. The program exits with status 0; any other status is recorded as an error for that row.
+`note` is Markdown. `transcript` is plain text, for a speech engine; it is optional, and a missing one scores 1.0 on `wer` when the case has a reference transcript. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. The program exits with status 0; any other status is recorded as an error for that row.
 
 ## Output
 
@@ -109,7 +112,7 @@ Use `--parallel N` to run at most N programs at once, repeats included. `--paral
 
 ## Scorers
 
-Eight scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `language`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `ai-output-evals compare` refuses to compare different versions.
+Nine scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `language`, `wer`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `ai-output-evals compare` refuses to compare different versions.
 
 ## Money guard
 

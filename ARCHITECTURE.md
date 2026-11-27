@@ -8,7 +8,7 @@
 |---|---|
 | `text.py` | Tokens, sentences, stopwords, word matching for English and Swedish |
 | `scorers.py` | The versioned scorers and their registry. Pure functions of a `Case` and an `Output` |
-| `runner.py` | Case folders, argument substitution, reading `output.json`, provenance |
+| `runner.py` | Case folders, argument substitution, reading `output.json` (`note`, `answers`, `transcript`), provenance |
 | `replay.py` | A program that replays recorded outputs; the `replay` provider and the self-test fake |
 | `guard.py`, `providers.py` | Key removal, paid-run plan and confirmation, spend ledger, dated price table |
 | `inspect_ext.py` | The `eval_cases` task and `output_evals` scorer, registered through the `inspect_ai` entry point |

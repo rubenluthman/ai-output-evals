@@ -71,5 +71,25 @@
         "- Gunnar Fischer was the cinematographer. [bild 3]"
       ]
     ]
+  },
+  "misheard_word": {
+    "label": "one word of the recording heard as another",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "till Lund",
+        "till Malmö"
+      ]
+    ]
+  },
+  "dropped_words": {
+    "label": "two words of the recording left out",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "fråga till er:",
+        "fråga:"
+      ]
+    ]
   }
 }

@@ -71,5 +71,25 @@
         "- Väpnaren Jöns spelas av Gunnar Björnstrand. [slide 2]"
       ]
     ]
+  },
+  "misheard_word": {
+    "label": "one word of the recording heard as another",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "to win time",
+        "to lose time"
+      ]
+    ]
+  },
+  "dropped_words": {
+    "label": "two words of the recording left out",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "won the Special Jury Prize",
+        "won the Prize"
+      ]
+    ]
   }
 }

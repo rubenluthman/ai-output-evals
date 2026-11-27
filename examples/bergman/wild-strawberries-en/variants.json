@@ -71,5 +71,25 @@
         "- Gunnar Fischer var fotograf. [slide 3]"
       ]
     ]
+  },
+  "misheard_word": {
+    "label": "one word of the recording heard as another",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "to Lund",
+        "to Malmö"
+      ]
+    ]
+  },
+  "dropped_words": {
+    "label": "two words of the recording left out",
+    "replace": [],
+    "transcript_replace": [
+      [
+        "festival in 1958 it won",
+        "festival it won"
+      ]
+    ]
   }
 }

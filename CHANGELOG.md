@@ -4,6 +4,7 @@
 
 - `baseline` keeps each case's program `prompt_hash`, and `compare` marks worse or better scores whose prompt changed since the baseline. The exit code is unchanged.
 - New `language` scorer flags note sentences written in a different language than the case, so a Swedish case with an English note no longer shows up only as low `grounding`. The Swedish stopword list gains `i`; no other score changes.
+- New `wer` scorer, the word error rate of a speech engine's `transcript` against a case's `reference_transcript`, through the optional `jiwer` extra (`pip install 'ai-output-evals[speech]'`). Cases can list `recordings` to show that engines heard the same audio.
 
 ## [0.3.2] - 2026-11-27
 

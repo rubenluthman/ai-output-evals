@@ -50,7 +50,11 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
         error = collected.error if code == 0 else f"exit {code}: {err}"
         if code == 0 and collected.error:
             error = collected.error
-        state.metadata["output"] = {"note": collected.output.note, "answers": collected.output.answers}
+        state.metadata["output"] = {
+            "note": collected.output.note,
+            "answers": collected.output.answers,
+            "transcript": collected.output.transcript,
+        }
         state.metadata["provenance"] = provenance(folder, collected.meta, template, provider)
         state.metadata["error"] = error
         return state
@@ -66,7 +70,7 @@ def output_evals():
             return Score(value={}, explanation=reason, metadata={"error": reason, "provenance": state.metadata.get("provenance")})
         folder = load_case(state.metadata["case_dir"])
         raw = state.metadata["output"]
-        results = score_all(folder.case, Output(raw["note"], raw["answers"]))
+        results = score_all(folder.case, Output(raw["note"], raw["answers"], raw.get("transcript", "")))
         return Score(
             value={n: r.value for n, r in results.items() if r.value is not None},
             explanation="; ".join(f"{n}={r.value}" for n, r in results.items()),

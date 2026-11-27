@@ -75,7 +75,8 @@ def _cmd_run(a: argparse.Namespace) -> int:
 def _cmd_score(a: argparse.Namespace) -> int:
     folder = load_case(a.case)
     raw = json.loads(Path(a.output).read_text(encoding="utf-8"))
-    results = score_all(folder.case, Output(raw.get("note") or "", list(raw.get("answers") or [])))
+    out = Output(raw.get("note") or "", list(raw.get("answers") or []), str(raw.get("transcript") or ""))
+    results = score_all(folder.case, out)
     for n, r in results.items():
         v = "skipped" if r.value is None else f"{round6(r.value):g}"
         print(f"{n} (v{r.version}): {v}")

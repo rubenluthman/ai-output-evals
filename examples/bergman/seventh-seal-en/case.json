@@ -31,6 +31,7 @@
     "citations": 6
   },
   "reference": "reference.md",
+  "reference_transcript": "transcript.txt",
   "reference_answers": [
     {
       "id": "q1",

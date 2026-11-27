@@ -2,8 +2,6 @@
 
 ## Active
 
-- Word error rate scorer through the optional `jiwer` extra, so speech engines can be compared on the same recordings. No scorer handles speech output yet.
-
 ## Icebox
 
 - Scorers for term selection (precision and recall) and for the stability of a term list across repeats.

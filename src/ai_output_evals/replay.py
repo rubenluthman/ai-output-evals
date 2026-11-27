@@ -19,17 +19,27 @@ def build_output(case_dir: Path, variant: str) -> dict:
     case = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))
     note = (case_dir / case["reference"]).read_text(encoding="utf-8")
     answers = [dict(a) for a in case.get("reference_answers", [])]
+    transcript = (
+        (case_dir / case["reference_transcript"]).read_text(encoding="utf-8")
+        if case.get("reference_transcript")
+        else ""
+    )
     if variant != "reference":
         spec = json.loads((case_dir / "variants.json").read_text(encoding="utf-8"))[variant]
         for old, new in spec.get("replace", []):
             if old not in note:
                 raise SystemExit(f"variant {variant}: text to replace not found: {old!r}")
             note = note.replace(old, new, 1)
+        for old, new in spec.get("transcript_replace", []):
+            if old not in transcript:
+                raise SystemExit(f"variant {variant}: transcript text to replace not found: {old!r}")
+            transcript = transcript.replace(old, new, 1)
         for a in answers:
             a.update(spec.get("answers", {}).get(a["id"], {}))
     return {
         "note": note,
         "answers": answers,
+        "transcript": transcript,
         "meta": {
             "git_commit": "replay",
             "model": "replay",

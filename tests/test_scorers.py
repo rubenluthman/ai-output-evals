@@ -13,7 +13,8 @@ def run(name, case, note="", answers=None):
 
 def test_every_scorer_has_a_version_and_name():
     assert set(SCORERS) == {
-        "terms", "grounding", "unsupported", "language", "questions", "citations", "structure_f1", "structure_error",
+        "terms", "grounding", "unsupported", "language", "wer", "questions", "citations", "structure_f1",
+        "structure_error",
     }
     assert all(s.version for s in SCORERS.values())
 

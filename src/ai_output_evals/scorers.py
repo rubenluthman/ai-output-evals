@@ -1,4 +1,4 @@
-"""Deterministic, label-free scorers. Pure Python, no dependencies, no network.
+"""Deterministic, label-free scorers. Pure Python, no network. Only ``wer`` needs the optional ``jiwer``, imported inside it.
 
 Every scorer has a name and a version. Bump the version whenever its definition changes, so numbers
 produced by different definitions are never compared (``ai-output-evals compare`` refuses to).
@@ -38,6 +38,7 @@ class Case:
     questions: list[dict[str, Any]] = field(default_factory=list)  # {"id", "text", "answerable"}
     expected_structure: dict[str, int] | None = None
     fixed_lines: list[str] = field(default_factory=list)  # lines the program writes in every note
+    reference_transcript: str | None = None  # what was said, for the word error rate
 
     def __post_init__(self) -> None:
         # A term with no words matches the empty window and would always score as correct.
@@ -50,6 +51,7 @@ class Case:
 class Output:
     note: str = ""
     answers: list[dict[str, Any]] = field(default_factory=list)  # {"id", "answer", "open"}
+    transcript: str = ""  # what a speech engine heard
 
 
 @dataclass(frozen=True)
@@ -204,6 +206,29 @@ def _language(case: Case, out: Output):
     }
 
 
+def _wer(case: Case, out: Output):
+    if case.reference_transcript is None:
+        return None, {"skipped": "case has no reference transcript"}
+    reference = " ".join(w.casefold() for w in words(case.reference_transcript))
+    if not reference:
+        return None, {"skipped": "reference transcript has no words"}
+    hypothesis = " ".join(w.casefold() for w in words(out.transcript))
+    import jiwer  # optional extra; load_case refuses a case that needs it when it is missing
+
+    if not hypothesis:
+        # jiwer refuses an empty hypothesis in some versions; every reference word is deleted.
+        n = len(reference.split())
+        return 1.0, {"substitutions": 0, "deletions": n, "insertions": 0, "reference_words": n}
+    r = jiwer.process_words(reference, hypothesis)
+    n = r.substitutions + r.deletions + r.hits
+    return (r.substitutions + r.deletions + r.insertions) / n, {
+        "substitutions": r.substitutions,
+        "deletions": r.deletions,
+        "insertions": r.insertions,
+        "reference_words": n,
+    }
+
+
 def _questions(case: Case, out: Output):
     if not case.questions:
         return None, {"skipped": "case lists no questions"}
@@ -286,6 +311,7 @@ SCORERS: dict[str, Scorer] = {
         Scorer("grounding", "2", True, _grounding),
         Scorer("unsupported", "2", False, _unsupported),
         Scorer("language", "1", True, _language),
+        Scorer("wer", "1", False, _wer),
         Scorer("questions", "1", True, _questions),
         Scorer("citations", "1", True, _citations),
         Scorer("structure_f1", "1", True, _structure),

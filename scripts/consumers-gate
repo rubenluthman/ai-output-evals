@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Gate for the shared commit-checks roll-out: hold a consumer when a release changes a scorer version.
+
+    scripts/consumers-gate --to TAG --pins FILE --baseline RELATIVE_PATH
+
+FILE is the `commit-checks pins --json` report. For each consumer that loads this package, the
+scorer versions in its committed baseline are compared with the ones defined at TAG in this
+repository. The definitions are read from the source at TAG with `git show` and parsed, never
+imported. Prints {"<name>": {"decision": "go" | "hold", "reason": "..."}}. Exit 0 when every
+consumer got a decision; exit 1 (everyone held) when the tag or the pins file can't be read.
+"""
+import argparse
+import ast
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+PACKAGE = "ai-output-evals"
+SOURCE = "src/ai_output_evals/scorers.py"
+BASELINE_SCHEMA = "ai-output-evals-baseline-1"
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def scorer_versions_at(tag, repo=ROOT):
+    """Name -> version for every `Scorer("name", "version", ...)` call in the scorer table at TAG."""
+    proc = subprocess.run(
+        ["git", "show", f"{tag}:{SOURCE}"], cwd=repo, capture_output=True, text=True,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},  # a hook exports GIT_DIR
+    )
+    if proc.returncode != 0:
+        raise ValueError(f"cannot read {SOURCE} at {tag}: {proc.stderr.strip()}")
+    found = {}
+    for node in ast.walk(ast.parse(proc.stdout)):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "Scorer"
+            and len(node.args) >= 2
+            and all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in node.args[:2])
+        ):
+            found[node.args[0].value] = node.args[1].value
+    if not found:
+        raise ValueError(f"no scorers found in {SOURCE} at {tag}")
+    return found
+
+
+def judge(path, baseline, target):
+    try:
+        data = json.loads((Path(path) / baseline).read_text(encoding="utf-8"))
+        have = data["scorer_versions"]
+        if data.get("schema") != BASELINE_SCHEMA or not isinstance(have, dict):
+            raise ValueError("not a baseline")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return {"decision": "hold", "reason": f"cannot read baseline {baseline}: {e}"}
+    for name in sorted(set(have) | set(target)):
+        old, new = have.get(name, "missing"), target.get(name, "missing")
+        if old != new:
+            return {
+                "decision": "hold",
+                "reason": f"scorer {name} changed from {old} to {new}: rebuild the baseline",
+            }
+    return {"decision": "go", "reason": "scorer versions match the baseline"}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--to", required=True)
+    ap.add_argument("--pins", required=True)
+    ap.add_argument("--baseline", required=True)
+    ap.add_argument("--repo", default=str(ROOT), help="repository to read the tag from (default: this one)")
+    a = ap.parse_args()
+    try:
+        consumers = json.loads(Path(a.pins).read_text(encoding="utf-8"))["consumers"]
+        names = [c["name"] for c in consumers if PACKAGE in c.get("packages", {})]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"cannot read pins file: {e}", file=sys.stderr)
+        return 1
+    try:
+        target = scorer_versions_at(a.to, a.repo)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        print(json.dumps({n: {"decision": "hold", "reason": str(e)} for n in names}, indent=2))
+        return 1
+    out = {c["name"]: judge(c["path"], a.baseline, target) for c in consumers if c["name"] in names}
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

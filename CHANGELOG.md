@@ -2,6 +2,9 @@
 
 ## [0.3.2] - Unreleased
 
+- New `ai-output-evals check <cases>` loads and validates case folders and runs nothing, so it costs no money and needs no model.
+- New `scripts/consumers-gate` tells the shared roll-out to hold a consumer when a release changes a scorer version its baseline records.
+
 ## [0.3.1] - 2026-11-27
 
 - A paid run whose program reports negative or non-integer token counts is charged its cost estimate, so bad counts can no longer lower spend under the cap.

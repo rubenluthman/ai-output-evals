@@ -9,4 +9,4 @@ Deterministic scorers, a command runner and a baseline diff for AI output, as an
 - Add words to the prose rules by releasing the shared house-style package, not by an inline list here.
 - This repository is written to be made public. Never put a private project name, a person's name, a school or course name, a research topic, a home path or an email address in any file, commit message or tag. Private words belong in a local list outside the repository, which the check reads.
 - Use the GitHub noreply address for commits. Tags are immutable.
-- Consumers pin a release tag and are updated by hand; their list lives outside this repository. After tagging a release, add a roadmap item to each consumer that names the tag, what it must change, and whether its baseline must be rebuilt because a scorer version changed. Never run a consumer's evaluation as part of a release: runs are the consumer's own step, and some cost money.
+- Releases reach consumers through the shared commit-checks roll-out; never edit a consumer or file an item there. Never run a consumer's evaluation as part of a release: runs are the consumer's own step, and some cost money.

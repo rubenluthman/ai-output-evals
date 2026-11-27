@@ -1,4 +1,4 @@
-"""Command line: ``ai-output-evals run | score | baseline | compare | prices``."""
+"""Command line: ``ai-output-evals run | check | score | baseline | compare | prices``."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__, guard
 from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
-from .runner import find_cases, load_case
+from .runner import case_paths, find_cases, load_case
 from .scorers import Output, round6, score_all
 
 
@@ -108,6 +108,35 @@ def _cmd_compare(a: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _cmd_check(a: argparse.Namespace) -> int:
+    root = Path(a.cases)
+    if not root.is_dir():
+        print(f"cannot check: {a.cases} is not a folder", file=sys.stderr)
+        return 2
+    try:
+        paths = case_paths(root)
+    except OSError as e:
+        print(f"cannot check: {e}", file=sys.stderr)
+        return 2
+    if not paths:
+        print(f"cannot check: no case.json under {a.cases}", file=sys.stderr)
+        return 2
+    bad = 0
+    for p in paths:
+        try:
+            folder = load_case(p)
+        except (ValueError, TypeError, AttributeError) as e:
+            bad += 1
+            print(f"invalid  {p}: {e}")
+        except OSError as e:
+            print(f"cannot check: {e}", file=sys.stderr)
+            return 2
+        else:
+            print(f"ok       {folder.id}")
+    print(f"{len(paths) - bad} of {len(paths)} cases valid")
+    return 1 if bad else 0
+
+
 def _cmd_prices(_: argparse.Namespace) -> int:
     print(f"Prices dated {PRICE_TABLE_DATE}, USD per million tokens (input / output)")
     for p in providers():
@@ -154,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("baseline")
     c.add_argument("--tolerance", type=float, default=0.0, help="smallest change that counts")
     c.set_defaults(fn=_cmd_compare)
+
+    k = sub.add_parser("check", help="load and validate case folders; runs nothing; exit 1 if any is invalid")
+    k.add_argument("cases", help="a case folder, or a folder of case folders")
+    k.set_defaults(fn=_cmd_check)
 
     pr = sub.add_parser("prices", help="show the dated price table")
     pr.set_defaults(fn=_cmd_prices)

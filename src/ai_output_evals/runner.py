@@ -83,11 +83,14 @@ def load_case(path: str | Path) -> CaseFolder:
     return CaseFolder(path, data, case, {n: sha256_file(path / n) for n in hashed})
 
 
-def find_cases(root: str | Path) -> list[CaseFolder]:
+def case_paths(root: str | Path) -> list[Path]:
     """A folder is a case if it holds case.json; the root itself may be one."""
     root = Path(root)
-    found = [root] if (root / "case.json").exists() else sorted(p.parent for p in root.rglob("case.json"))
-    return [load_case(p) for p in found]
+    return [root] if (root / "case.json").exists() else sorted(p.parent for p in root.rglob("case.json"))
+
+
+def find_cases(root: str | Path) -> list[CaseFolder]:
+    return [load_case(p) for p in case_paths(root)]
 
 
 def build_argv(template: str, case_dir: Path, out_dir: Path) -> list[str]:

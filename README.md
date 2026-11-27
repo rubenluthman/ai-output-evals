@@ -133,6 +133,12 @@ The command works the same in an editable install (`uv sync`). The model is neve
 
 `examples/bergman` holds six cases: three films by Ingmar Bergman, each in English and Swedish, with a reference note and variants with planted errors. It is the self-test and a small public benchmark; see [docs/examples.md](docs/examples.md).
 
+## Checking cases and releases without a run
+
+`ai-output-evals check <cases>` loads and validates every case folder with the installed version and runs nothing: no program, no model, no key, no cost. It prints one line per case and exits 0 when all are valid, 1 when any is invalid (naming the case and why), 2 when it cannot run (no such folder, no cases, unreadable files). Use it to see whether your cases still load after an update.
+
+`scripts/consumers-gate --to <tag> --pins <file> --baseline <path>` is the gate for the shared commit-checks `roll-out`. For each consumer in the pins report (`commit-checks pins --json`) that loads this package, it compares the `scorer_versions` in the consumer's baseline (`<consumer path>/<path>`) with the scorers defined at `<tag>`, read with `git show`. It prints `{"<consumer>": {"decision": "go" | "hold", "reason": "..."}}`. A consumer is held when a scorer version changed, a scorer was added or removed, or the baseline can't be read; the baseline then has to be rebuilt. It exits 1 and holds everyone when the tag or the pins file can't be read.
+
 ## Development
 
 ```bash

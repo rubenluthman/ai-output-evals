@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.3.2] - Unreleased
+
 ## [0.3.1] - 2026-11-27
 
 - A paid run whose program reports negative or non-integer token counts is charged its cost estimate, so bad counts can no longer lower spend under the cap.

@@ -12,5 +12,4 @@
 - Retention of a note's content between two versions of a program.
 - Fragment-level extractive coverage and density (Grusky et al., 2018) as a grounding companion.
 - Validation of the scorers against human judgement, mostly English.
-- Public release: visibility, `CONTRIBUTING.md` with a CI prose check (move README's Development and House style sections into it), `CITATION.cff`, citable archive.
 - Replay of paid calls for any language, for example through a recording proxy.

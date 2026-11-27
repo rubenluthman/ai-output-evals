@@ -111,6 +111,39 @@ def test_ledger_charges_the_estimate_when_tokens_are_not_reported():
     assert not led.allow_next()
 
 
+@pytest.mark.parametrize(
+    "meta",
+    [
+        {"input_tokens": -1_000_000_000, "output_tokens": 0},
+        {"input_tokens": 100, "output_tokens": -1},
+        {"input_tokens": True, "output_tokens": True},
+        {"input_tokens": 100, "output_tokens": 1.5},
+        {"input_tokens": "100", "output_tokens": 10},
+    ],
+)
+def test_ledger_charges_the_estimate_when_tokens_are_invalid(meta):
+    p = plan(max_cost=1.0, est_input_tokens=100_000, est_output_tokens=10_000)
+    led = guard.Ledger(p)
+    assert led.allow_next()
+    assert led.record(meta) == pytest.approx(p.est_run_cost)
+    assert led.spent == pytest.approx(p.est_run_cost) and led.reserved == 0
+
+
+def test_invalid_tokens_cannot_make_room_under_the_cap():
+    # Three runs at the $0.30 estimate fill a $1.00 cap; a negative report must not reopen it.
+    p = plan(max_cost=1.0, est_input_tokens=100_000, est_output_tokens=10_000)
+    led = guard.Ledger(p)
+    for _ in range(3):
+        assert led.allow_next()
+        led.record({"input_tokens": -10**9, "output_tokens": -10**9})
+    assert not led.allow_next()
+
+
+def test_zero_tokens_are_a_valid_report():
+    led = guard.Ledger(plan(max_cost=1.0))
+    assert led.record({"input_tokens": 0, "output_tokens": 0}) == 0.0
+
+
 def test_free_runs_have_no_ledger_limit():
     led = guard.Ledger(None)
     assert led.allow_next() and led.record({"input_tokens": 10**9, "output_tokens": 10**9}) == 0.0

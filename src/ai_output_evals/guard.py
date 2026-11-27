@@ -143,8 +143,14 @@ def build_env(
     return env
 
 
+def _is_count(x: object) -> bool:
+    # The program under test reports these, so they are untrusted: a negative count would lower spend,
+    # and bool is a subclass of int.
+    return type(x) is int and x >= 0
+
+
 class Ledger:
-    """Running total of spend. A run whose token counts are not reported is charged the full estimate."""
+    """Running total of spend. A run whose token counts are missing or invalid is charged the full estimate."""
 
     def __init__(self, plan: PaidPlan | None):
         self.plan = plan
@@ -174,7 +180,7 @@ class Ledger:
         price = self.plan.provider.prices[self.plan.model]
         meta = meta or {}
         i, o = meta.get("input_tokens"), meta.get("output_tokens")
-        if isinstance(i, int) and isinstance(o, int):
+        if _is_count(i) and _is_count(o):
             cost = price.cost(i, o)
         else:
             cost = self.plan.est_run_cost

@@ -72,6 +72,12 @@ def test_tolerance_widens_the_band():
     assert statuses(compare(now, base, tolerance=0.1))[("a", "grounding")] == "same"
 
 
+@pytest.mark.parametrize("tolerance", [-0.1, float("nan"), float("inf"), float("-inf")])
+def test_tolerance_must_be_finite_and_not_negative(tolerance):
+    with pytest.raises(CompareError, match="tolerance"):
+        compare(BASE_RUN, make_baseline(BASE_RUN), tolerance=tolerance)
+
+
 def test_missing_case_counts_as_worse_and_new_case_is_listed():
     base = make_baseline(BASE_RUN)
     now = run([row("a", 1, 0.9, 1.0), row("a", 2, 0.9, 1.0), row("c", 1, 1.0, 0.0)])

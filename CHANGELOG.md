@@ -2,6 +2,10 @@
 
 ## [0.3.1] - Unreleased
 
+- A paid run whose program reports negative or non-integer token counts is charged its cost estimate, so bad counts can no longer lower spend under the cap.
+- A case whose `terms` holds an empty or punctuation-only entry is refused when it loads, instead of scoring that term as correct. Scores of valid cases are unchanged.
+- `ai-output-evals compare --tolerance` must be a finite number of zero or more.
+
 ## [0.3.0] - 2026-11-22
 
 - Breaking: `facit` is now `ai-output-evals`. The distribution is `ai-output-evals`, the import is `ai_output_evals`, the command is `ai-output-evals`, and `python -m ai_output_evals.replay` replaces `python -m facit.replay`.

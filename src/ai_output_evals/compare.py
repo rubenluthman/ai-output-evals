@@ -9,6 +9,7 @@ reported as change. Scores whose versions differ are never compared.
 from __future__ import annotations
 
 import json
+import math
 import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -108,6 +109,9 @@ class Report:
 def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.0) -> Report:
     if run.get("schema") != RUN_SCHEMA or baseline.get("schema") != BASELINE_SCHEMA:
         raise CompareError("expected an ai-output-evals run file and an ai-output-evals baseline file")
+    # inf would hide every change and nan would flag identical runs as worse.
+    if not (math.isfinite(tolerance) and tolerance >= 0):
+        raise CompareError(f"tolerance must be a finite number of zero or more; got {tolerance!r}")
     for name, version in baseline["scorer_versions"].items():
         if run["scorer_versions"].get(name) != version:
             raise CompareError(

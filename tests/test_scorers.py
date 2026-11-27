@@ -1,5 +1,8 @@
 """Hand-worked cases for each scorer, including Swedish and edge cases."""
 
+import pytest
+
+from ai_output_evals.runner import load_case
 from ai_output_evals.scorers import SCORERS, Case, Output, citation_numbers, count_structure
 from ai_output_evals.text import Vocabulary, levenshtein, sentences
 
@@ -54,6 +57,19 @@ def test_terms_case_insensitive_and_swedish_containment():
 
 def test_terms_without_terms_skips():
     assert run("terms", Case(), "x").value is None
+
+
+@pytest.mark.parametrize("term", ["", "   ", "--", "?!", 5, None])
+def test_a_term_without_words_is_refused(term):
+    with pytest.raises(ValueError, match="at least one word"):
+        Case(terms=["Persona", term])
+
+
+@pytest.mark.parametrize("terms", ['["", "Persona"]', '"Persona"'])
+def test_case_file_with_a_bad_term_list_is_refused(tmp_path, terms):
+    (tmp_path / "case.json").write_text(f'{{"id": "x", "terms": {terms}}}', encoding="utf-8")
+    with pytest.raises(ValueError, match=r"case\.json: .*term"):
+        load_case(tmp_path)
 
 
 def test_grounding_threshold_and_named_items():

@@ -14,7 +14,7 @@ Text handling is shared. Words are runs of letters (including å, ä, ö and oth
 
 Score name: `terms`.
 
-Share of the case's domain terms that appear spelled right. Higher is better. Skipped when the case lists no terms.
+Share of the case's domain terms that appear spelled right. Higher is better. Skipped when the case lists no terms. A case whose terms include one without a word, such as an empty or punctuation-only entry, is refused when it loads.
 
 - Each term is compared with every window of the same number of words in the output, ignoring case.
 - *Correct*: a window equals the term (Swedish single words also count when contained in an output word of the same or longer length).

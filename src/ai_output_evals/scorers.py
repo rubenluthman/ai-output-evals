@@ -38,6 +38,12 @@ class Case:
     expected_structure: dict[str, int] | None = None
     fixed_lines: list[str] = field(default_factory=list)  # lines the program writes in every note
 
+    def __post_init__(self) -> None:
+        # A term with no words matches the empty window and would always score as correct.
+        for term in self.terms:
+            if not isinstance(term, str) or not words(term):
+                raise ValueError(f"every term must be text with at least one word; got {term!r}")
+
 
 @dataclass
 class Output:

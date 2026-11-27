@@ -63,15 +63,23 @@ def load_case(path: str | Path) -> CaseFolder:
         fixed = []
     if not isinstance(fixed, list) or not all(isinstance(x, str) for x in fixed):
         raise ValueError(f"{path}/case.json: fixed_lines must be a list of strings")
-    case = Case(
-        language=language,
-        sources_text="\n".join((path / s).read_text(encoding="utf-8") for s in sources),
-        slide_count=data.get("slide_count"),
-        terms=list(data.get("terms") or []),
-        questions=list(data.get("questions") or []),
-        expected_structure=data.get("expected_structure"),
-        fixed_lines=fixed,
-    )
+    terms = data.get("terms")
+    if terms is None:
+        terms = []
+    if not isinstance(terms, list):
+        raise ValueError(f"{path}/case.json: terms must be a list of strings")
+    try:
+        case = Case(
+            language=language,
+            sources_text="\n".join((path / s).read_text(encoding="utf-8") for s in sources),
+            slide_count=data.get("slide_count"),
+            terms=terms,
+            questions=list(data.get("questions") or []),
+            expected_structure=data.get("expected_structure"),
+            fixed_lines=fixed,
+        )
+    except ValueError as e:
+        raise ValueError(f"{path}/case.json: {e}") from None
     return CaseFolder(path, data, case, {n: sha256_file(path / n) for n in hashed})
 
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.2] - Unreleased
+## [0.3.2] - 2026-11-27
 
 - New `ai-output-evals check <cases>` loads and validates case folders and runs nothing, so it costs no money and needs no model.
 - New `scripts/consumers-gate` tells the shared roll-out to hold a consumer when a release changes a scorer version its baseline records.

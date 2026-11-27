@@ -2,6 +2,8 @@
 
 ## [0.4.0] - Unreleased
 
+- `baseline` keeps each case's program `prompt_hash`, and `compare` marks worse or better scores whose prompt changed since the baseline. The exit code is unchanged.
+
 ## [0.3.2] - 2026-11-27
 
 - New `ai-output-evals check <cases>` loads and validates case folders and runs nothing, so it costs no money and needs no model.

@@ -46,11 +46,25 @@ def error_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def prompt_hashes(rows: list[dict[str, Any]]) -> dict[tuple[str, str], list[str]]:
+    """Distinct program prompt hashes per (condition, case), from rows without an error. Sorted."""
+    groups: dict[tuple[str, str], set[str]] = {}
+    for r in rows:
+        if r.get("error"):
+            continue
+        h = ((r.get("provenance") or {}).get("program") or {}).get("prompt_hash")
+        groups.setdefault((r.get("condition", ""), r["case"]), set())
+        if h is not None:
+            groups[(r.get("condition", ""), r["case"])].add(str(h))
+    return {k: sorted(v) for k, v in groups.items()}
+
+
 def make_baseline(run: dict[str, Any]) -> dict[str, Any]:
     if run.get("schema") != RUN_SCHEMA:
         raise CompareError("not an ai-output-evals run file")
+    hashes = prompt_hashes(run["rows"])
     entries = [
-        {"condition": c, "case": case, "score": s, **stats}
+        {"condition": c, "case": case, "score": s, **stats, "prompt_hashes": hashes.get((c, case), [])}
         for (c, case, s), stats in sorted(summarise(run["rows"]).items())
     ]
     versions = run["scorer_versions"]
@@ -72,6 +86,7 @@ class Change:
     delta: float
     band: float
     status: str  # worse | better | same | missing | new
+    prompt_changed: bool = False  # the program's prompt hash differs from the baseline's (worse or better only)
 
 
 @dataclass
@@ -96,13 +111,18 @@ class Report:
             if c.status in ("missing", "new"):
                 lines.append(f"{c.status.upper():8} {what}")
             else:
+                mark = "; prompt changed since the baseline" if c.prompt_changed else ""
                 lines.append(
-                    f"{c.status.upper():8} {what}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}, noise band {c.band:.4g})"
+                    f"{c.status.upper():8} {what}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}, noise band {c.band:.4g}{mark})"
                 )
         for e in self.errors:
             lines.append(f"ERROR    {e['condition'] or '-'} / {e['case']} / repeat {e['repeat']}: {e['error']}")
         same = sum(c.status == "same" for c in self.changes)
-        lines.append(f"{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages)")
+        moved = sum(c.prompt_changed for c in self.changes)
+        extra = f", {moved} moved with a changed prompt" if moved else ""
+        lines.append(f"{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages){extra}")
+        if moved:
+            lines.append("rebuild the baseline if the prompt change was intended")
         return "\n".join(lines)
 
 
@@ -119,6 +139,7 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
                 f"{version!r} in the baseline; regenerate the baseline"
             )
     now = summarise(run["rows"])
+    now_hashes = prompt_hashes(run["rows"])
     hib = baseline["higher_is_better"]
     changes: list[Change] = []
     seen = set()
@@ -137,7 +158,9 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
             status = "better"
         else:
             status = "worse"
-        changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status))
+        old_h, new_h = e.get("prompt_hashes") or [], now_hashes.get(key[:2], [])
+        changed = status in ("worse", "better") and bool(old_h) and bool(new_h) and old_h != new_h
+        changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status, changed))
     for key in sorted(set(now) - seen):
         changes.append(Change(*key, float("nan"), now[key]["mean"], float("nan"), 0.0, "new"))
     return Report(changes, error_rows(run["rows"]))

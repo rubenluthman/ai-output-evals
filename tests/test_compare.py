@@ -122,3 +122,65 @@ def test_errored_rows_are_reported_beside_the_averages():
     assert [(e["case"], e["repeat"], e["error"]) for e in r.errors] == [("b", 2, "exit 1: boom")]
     assert not r.ok
     assert "ERROR" in r.text() and "b" in r.text() and "exit 1: boom" in r.text()
+
+
+def hrow(case, repeat, grounding, h, condition=""):
+    r = row(case, repeat, grounding, 0.0, condition)
+    r["provenance"] = {"program": {"prompt_hash": h}}
+    return r
+
+
+def hbase(h="p1"):
+    return make_baseline(run([hrow("a", 1, 0.9, h), hrow("a", 2, 0.9, h)]))
+
+
+def test_baseline_stores_sorted_distinct_prompt_hashes_and_skips_errors():
+    bad = hrow("a", 3, 0.9, "zzz")
+    bad["error"] = "boom"
+    base = make_baseline(run([hrow("a", 1, 0.9, "p2"), hrow("a", 2, 0.9, "p1"), hrow("a", 4, 0.9, "p1"), bad, row("b", 1, 1.0, 0.0)]))
+    by = {(e["case"], e["score"]): e for e in base["entries"]}
+    assert by[("a", "grounding")]["prompt_hashes"] == ["p1", "p2"]
+    assert by[("b", "grounding")]["prompt_hashes"] == []
+
+
+def test_worse_with_changed_prompt_is_marked_and_still_fails():
+    r = compare(run([hrow("a", 1, 0.5, "p2"), hrow("a", 2, 0.5, "p2")]), hbase())
+    c = next(c for c in r.changes if c.score == "grounding")
+    assert c.status == "worse" and c.prompt_changed and not r.ok
+    assert "prompt changed since the baseline)" in r.text()
+    assert "1 moved with a changed prompt" in r.text() and "rebuild the baseline" in r.text()
+
+
+def test_better_with_changed_prompt_is_marked():
+    r = compare(run([hrow("a", 1, 1.0, "p2"), hrow("a", 2, 1.0, "p2")]), hbase())
+    c = next(c for c in r.changes if c.score == "grounding")
+    assert c.status == "better" and c.prompt_changed and r.ok
+
+
+def test_same_prompt_is_not_marked():
+    r = compare(run([hrow("a", 1, 0.5, "p1"), hrow("a", 2, 0.5, "p1")]), hbase())
+    assert not any(c.prompt_changed for c in r.changes)
+    assert "changed prompt" not in r.text() and "rebuild the baseline" not in r.text()
+
+
+def test_baseline_without_hashes_is_not_marked():
+    base = hbase()
+    for e in base["entries"]:
+        del e["prompt_hashes"]
+    r = compare(run([hrow("a", 1, 0.5, "p2"), hrow("a", 2, 0.5, "p2")]), base)
+    assert statuses(r)[("a", "grounding")] == "worse" and not any(c.prompt_changed for c in r.changes)
+
+
+def test_program_reporting_no_hash_is_not_marked():
+    r = compare(run([hrow("a", 1, 0.5, None), hrow("a", 2, 0.5, None)]), hbase())
+    assert not any(c.prompt_changed for c in r.changes)
+    r = compare(run([row("a", 1, 0.5, 0.0), row("a", 2, 0.5, 0.0)]), hbase())
+    assert not any(c.prompt_changed for c in r.changes)
+
+
+def test_repeats_with_two_hashes_form_one_set():
+    base = make_baseline(run([hrow("a", 1, 0.9, "p1"), hrow("a", 2, 0.9, "p2")]))
+    same = compare(run([hrow("a", 1, 0.5, "p2"), hrow("a", 2, 0.5, "p1")]), base)
+    assert not any(c.prompt_changed for c in same.changes)
+    diff = compare(run([hrow("a", 1, 0.5, "p1"), hrow("a", 2, 0.5, "p3")]), base)
+    assert any(c.prompt_changed for c in diff.changes)

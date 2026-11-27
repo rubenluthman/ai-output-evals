@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.1] - Unreleased
+## [0.3.1] - 2026-11-27
 
 - A paid run whose program reports negative or non-integer token counts is charged its cost estimate, so bad counts can no longer lower spend under the cap.
 - A case whose `terms` holds an empty or punctuation-only entry is refused when it loads, instead of scoring that term as correct. Scores of valid cases are unchanged.

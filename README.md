@@ -109,7 +109,7 @@ Use `--parallel N` to run at most N programs at once, repeats included. `--paral
 
 ## Scorers
 
-Seven scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `ai-output-evals compare` refuses to compare different versions.
+Eight scores, each with a name and a version recorded on every row: `terms`, `grounding`, `unsupported`, `language`, `questions`, `citations`, `structure_f1`, `structure_error`. Formulas, limits and the prior work each follows are in [docs/scorers.md](docs/scorers.md). The version changes whenever a definition changes, and `ai-output-evals compare` refuses to compare different versions.
 
 ## Money guard
 

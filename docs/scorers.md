@@ -1,6 +1,6 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else. Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `2`; the others are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else. Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `2`; the others, `language` included, are version `1`.
 
 Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
@@ -48,6 +48,20 @@ Count of numbers, names and acronyms in the output that the sources lack. Lower 
 - Value = distinct numbers + distinct names + distinct acronyms. Details list each group, for reading.
 
 Limits: a name made of several words counts once per word. Capitalisation proves nothing at the start of a sentence, so a name there is not checked. Names the sources spell differently (a nickname) are flagged. It cannot see a wrong fact made of supported words.
+
+## Language
+
+Score name: `language`. Version `1`.
+
+Share of the note's decided sentences that are in the case's language. Higher is better. Skipped when no sentence is decided.
+
+- Lines matching the case's `fixed_lines` are dropped first, then the note is split into sentences.
+- Per sentence, count its lower-cased words that are stopwords of each supported language (`en`, `sv`), leaving out words that are stopwords in more than one language (`i`, `in`, `under`). The sentence belongs to the language with most hits. A tie, zero hits included, leaves it *undecided*.
+- Value = decided sentences in the case's language / decided sentences. Details: `decided`, `undecided` and `other_language`, a list of `{sentence, language}`.
+
+It names a cause that `grounding` only shows as a low number: a Swedish case that gets an English note.
+
+Prior work: the short-word method of Grefenstette, *Comparing two language identification schemes* (JADT 1995), which tells languages apart by their most common short words. Limits: a short bullet of names and numbers has no stopwords and stays undecided; a mixed sentence goes to whichever language has more stopwords; only languages with a stopword list can be told apart.
 
 ## Questions
 

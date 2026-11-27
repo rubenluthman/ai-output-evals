@@ -62,5 +62,14 @@
         "open": false
       }
     }
+  },
+  "wrong_language": {
+    "label": "a bullet translated into the other language",
+    "replace": [
+      [
+        "- Sven Nykvist var fotograf. [bild 3]",
+        "- Sven Nykvist was the cinematographer. [bild 3]"
+      ]
+    ]
   }
 }

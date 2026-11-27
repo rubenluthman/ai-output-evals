@@ -13,7 +13,7 @@ to too under until up very was we were what when where which while who whom why 
 """.split()
 
 _SV_STOP = """
-och att det som en är på för med av den till inte har de ett om men var jag sig från vi så kan av nu när
+och att det som en är på för med av den till inte har de ett om men var jag sig från vi så kan av nu när i
 han hon vid då det här där ut upp in efter över under mot utan man mycket alla andra denna detta dessa
 sin sitt sina sedan eller blev bli blir vara varit hade ska skulle skall kunde bara också redan eller
 hur vad vem vilken vilket vilka dem dig mig oss er ni du dom mina min mitt vår vårt våra deras hans hennes
@@ -23,6 +23,12 @@ den dess samma själv bland genom mellan därför medan innan mer mest några n�
 STOPWORDS: dict[str, frozenset[str]] = {
     "en": frozenset(_EN_STOP),
     "sv": frozenset(_SV_STOP),
+}
+
+# Words that are stopwords in exactly one language, for telling languages apart.
+_UNIQUE_STOPWORDS: dict[str, frozenset[str]] = {
+    lang: frozenset(w for w in stop if not any(w in other for l, other in STOPWORDS.items() if l != lang))
+    for lang, stop in STOPWORDS.items()
 }
 
 # A word is letters (including å ä ö and other accented letters), optionally with inner hyphens or apostrophes.
@@ -87,6 +93,18 @@ def content_words(text: str, lang: str) -> list[str]:
         for w in words(text)
         if not is_number(w) and w.lower() not in stop and len(w) >= 3
     ]
+
+
+def sentence_language(sentence: str) -> str | None:
+    """The language with most stopword hits in the sentence, or None when the top count is tied (zero included).
+
+    Words that are stopwords in more than one language are left out.
+    """
+    toks = [w.lower() for w in words(sentence)]
+    hits = sorted(((sum(t in stop for t in toks), lang) for lang, stop in _UNIQUE_STOPWORDS.items()), reverse=True)
+    if len(hits) > 1 and hits[0][0] == hits[1][0]:
+        return None
+    return hits[0][1] if hits and hits[0][0] > 0 else None
 
 
 def numbers(text: str) -> list[str]:

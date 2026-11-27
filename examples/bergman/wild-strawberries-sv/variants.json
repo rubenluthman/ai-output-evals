@@ -62,5 +62,14 @@
         "open": false
       }
     }
+  },
+  "wrong_language": {
+    "label": "a bullet translated into the other language",
+    "replace": [
+      [
+        "- Gunnar Fischer var fotograf. [bild 3]",
+        "- Gunnar Fischer was the cinematographer. [bild 3]"
+      ]
+    ]
   }
 }

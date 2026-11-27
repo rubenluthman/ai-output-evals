@@ -2,7 +2,6 @@
 
 ## Active
 
-- A language check that flags a note written in a different language than its case. A Swedish case that gets an English note today shows up only as low `grounding`, which hides the cause.
 - Word error rate scorer through the optional `jiwer` extra, so speech engines can be compared on the same recordings. No scorer handles speech output yet.
 
 ## Icebox

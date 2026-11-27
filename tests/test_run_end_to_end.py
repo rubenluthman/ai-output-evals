@@ -30,7 +30,7 @@ def test_one_row_per_case_condition_and_repeat(tmp_path):
     assert sorted({r["repeat"] for r in rows}) == [1, 2, 3]
     ref = [r for r in rows if r["case"] == "seventh-seal-en"][0]
     assert ref["scores"] == {
-        "terms": 1.0, "grounding": 1.0, "unsupported": 0.0, "questions": 1.0,
+        "terms": 1.0, "grounding": 1.0, "unsupported": 0.0, "language": 1.0, "questions": 1.0,
         "citations": 1.0, "structure_f1": 1.0, "structure_error": 0.0,
     }
     prov = ref["provenance"]

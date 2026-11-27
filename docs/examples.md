@@ -18,6 +18,7 @@ Each case folder has:
 | `invented_name` | A person who is not in the sources | `unsupported` lists the name |
 | `misspelled_title` | A title in the heading misspelled | `terms` reports a misspelling |
 | `unsupported_claim` | A sentence the sources do not support | `grounding` drops; `unsupported` only when it names something new |
+| `wrong_language` | One bullet translated into the other language | `language` drops, `grounding` drops by one sentence |
 | `bad_citation` | A citation to a slide that does not exist | `citations` drops |
 | `missing_bullet` | A point left out | `structure_f1` and `structure_error` change |
 | `answered_unanswerable` | An answer to the question the sources cannot answer | `questions` drops to 0.5 |

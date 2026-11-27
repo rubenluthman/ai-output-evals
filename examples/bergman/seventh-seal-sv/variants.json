@@ -62,5 +62,14 @@
         "open": false
       }
     }
+  },
+  "wrong_language": {
+    "label": "a bullet translated into the other language",
+    "replace": [
+      [
+        "- Väpnaren Jöns spelas av Gunnar Björnstrand. [bild 2]",
+        "- The squire Jöns is played by Gunnar Björnstrand. [bild 2]"
+      ]
+    ]
   }
 }

@@ -19,6 +19,7 @@ from .text import (
     is_number,
     levenshtein,
     numbers,
+    sentence_language,
     sentences,
     words,
 )
@@ -183,6 +184,26 @@ def _unsupported(case: Case, out: Output):
     }
 
 
+def _language(case: Case, out: Output):
+    decided, other = 0, []
+    undecided = 0
+    for s in sentences(drop_fixed_lines(out.note, case.fixed_lines)):
+        lang = sentence_language(s)
+        if lang is None:
+            undecided += 1
+            continue
+        decided += 1
+        if lang != case.language:
+            other.append({"sentence": s, "language": lang})
+    if decided == 0:
+        return None, {"skipped": "no sentence is clearly in a supported language", "undecided": undecided}
+    return (decided - len(other)) / decided, {
+        "decided": decided,
+        "undecided": undecided,
+        "other_language": other,
+    }
+
+
 def _questions(case: Case, out: Output):
     if not case.questions:
         return None, {"skipped": "case lists no questions"}
@@ -264,6 +285,7 @@ SCORERS: dict[str, Scorer] = {
         Scorer("terms", "1", True, _terms),
         Scorer("grounding", "2", True, _grounding),
         Scorer("unsupported", "2", False, _unsupported),
+        Scorer("language", "1", True, _language),
         Scorer("questions", "1", True, _questions),
         Scorer("citations", "1", True, _citations),
         Scorer("structure_f1", "1", True, _structure),

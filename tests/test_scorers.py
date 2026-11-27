@@ -13,7 +13,7 @@ def run(name, case, note="", answers=None):
 
 def test_every_scorer_has_a_version_and_name():
     assert set(SCORERS) == {
-        "terms", "grounding", "unsupported", "questions", "citations", "structure_f1", "structure_error",
+        "terms", "grounding", "unsupported", "language", "questions", "citations", "structure_f1", "structure_error",
     }
     assert all(s.version for s in SCORERS.values())
 
@@ -216,3 +216,56 @@ def test_other_scorers_still_see_the_fixed_lines():
     case = Case(language="en", fixed_lines=["Executive Summary"], expected_structure={"headings": 1}, terms=["Executive Summary"])
     assert run("structure_f1", case, "# Executive Summary\n").value == 1.0
     assert run("terms", case, "# Executive Summary\n").value == 1.0
+
+
+# ---- language: sentences are decided by the stopwords unique to one language
+
+SV_CASE = Case(language="sv")
+EN_CASE = Case(language="en")
+
+
+def test_language_swedish_note_with_one_english_sentence():
+    note = "Filmen hade premiär i augusti.\nDet är en bra film och den är lång.\nThe film was shot in colour."
+    r = run("language", SV_CASE, note)
+    assert r.value == pytest.approx(2 / 3)
+    assert r.details["decided"] == 3
+    assert r.details["other_language"] == [{"sentence": "The film was shot in colour.", "language": "en"}]
+
+
+def test_language_english_note_with_one_swedish_sentence():
+    note = "The film opened in August.\nIt is a good film and the cast is large.\nFilmen hade premiär och den var lång."
+    r = run("language", EN_CASE, note)
+    assert r.value == pytest.approx(2 / 3)
+    assert r.details["other_language"] == [
+        {"sentence": "Filmen hade premiär och den var lång.", "language": "sv"}
+    ]
+
+
+def test_language_skipped_when_no_sentence_is_decided():
+    r = run("language", SV_CASE, "# Persona\n- Sven Nykvist.\n- Liv Ullmann, 1966.")
+    assert r.value is None
+    assert "skipped" in r.details
+
+
+def test_language_tie_leaves_a_sentence_undecided():
+    # "the" is English, "det" is Swedish: one hit each.
+    r = run("language", SV_CASE, "The Seventh Seal (Det sjunde inseglet)\nFilmen hade premiär.")
+    assert r.value == 1.0
+    assert (r.details["decided"], r.details["undecided"]) == (1, 1)
+
+
+def test_language_ignores_words_that_are_stopwords_in_both_languages():
+    # "i" and "in" are stopwords of both languages; only "hade" counts here.
+    r = run("language", EN_CASE, "Filmen hade premiär i Sverige i augusti.")
+    assert r.value == 0.0
+    assert r.details["other_language"][0]["language"] == "sv"
+    r = run("language", EN_CASE, "In Sverige, i augusti.")
+    assert r.value is None
+
+
+def test_language_drops_fixed_lines():
+    case = Case(language="sv", fixed_lines=["The film was shot in colour."])
+    note = "Filmen hade premiär i augusti.\n## The film was shot in colour.\n"
+    r = run("language", case, note)
+    assert r.value == 1.0
+    assert r.details["decided"] == 1

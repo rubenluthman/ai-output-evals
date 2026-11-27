@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-11-27
 
 - `baseline` keeps each case's program `prompt_hash`, and `compare` marks worse or better scores whose prompt changed since the baseline. The exit code is unchanged.
 - New `language` scorer flags note sentences written in a different language than the case, so a Swedish case with an English note no longer shows up only as low `grounding`. The Swedish stopword list gains `i`; no other score changes.

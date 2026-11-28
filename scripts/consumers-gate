@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate for the shared commit-checks roll-out: hold a consumer when a release changes a scorer version.
+"""Gate for the shared commit-checks roll-out: hold a consumer when a release changes or removes a scorer its baseline records.
 
     scripts/consumers-gate --to TAG --pins FILE --baseline RELATIVE_PATH
 
@@ -54,13 +54,14 @@ def judge(path, baseline, target):
             raise ValueError("not a baseline")
     except (OSError, ValueError, KeyError, TypeError) as e:
         return {"decision": "hold", "reason": f"cannot read baseline {baseline}: {e}"}
-    for name in sorted(set(have) | set(target)):
-        old, new = have.get(name, "missing"), target.get(name, "missing")
+    kept = isinstance(data.get("outputs"), dict) and bool(data["outputs"].get("file"))
+    fix = "rescore the kept outputs" if kept else "rebuild the baseline"
+    # A scorer only in the target breaks nothing downstream: compare checks the baseline's scorers
+    # and lists the new scores as "new".
+    for name in sorted(have):
+        old, new = have[name], target.get(name, "missing")
         if old != new:
-            return {
-                "decision": "hold",
-                "reason": f"scorer {name} changed from {old} to {new}: rebuild the baseline",
-            }
+            return {"decision": "hold", "reason": f"scorer {name} changed from {old} to {new}: {fix}"}
     return {"decision": "go", "reason": "scorer versions match the baseline"}
 
 

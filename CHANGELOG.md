@@ -2,6 +2,8 @@
 
 ## [0.4.2] - Unreleased
 
+- A scorer that is new in a release no longer holds a consumer in `scripts/consumers-gate`; a changed or removed scorer still does.
+
 ## [0.4.1] - 2026-11-27
 
 - `pip install 'ai-output-evals[inspect]'` also installs `jiwer`, so the bundled examples load and run with the runner extra alone. `run` and `score` report a case that will not load in one line and exit 2, instead of a traceback.

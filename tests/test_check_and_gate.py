@@ -68,12 +68,13 @@ def repo(tmp_path):
     return r
 
 
-def consumer(tmp_path, name, versions, baseline=True):
+def consumer(tmp_path, name, versions, baseline=True, outputs=None):
     d = tmp_path / name
     d.mkdir()
     if baseline:
         (d / "baseline.json").write_text(
-            json.dumps({"schema": "ai-output-evals-baseline-1", "scorer_versions": versions})
+            json.dumps({"schema": "ai-output-evals-baseline-1", "scorer_versions": versions,
+                        **({"outputs": outputs} if outputs else {})})
         )
     return {"name": name, "path": str(d), "packages": {"ai-output-evals": {}}}
 
@@ -99,11 +100,24 @@ def test_gate_holds_on_changed_version(tmp_path, repo):
     assert out["c"] == {"decision": "hold", "reason": "scorer grounding changed from 2 to 3: rebuild the baseline"}
 
 
-def test_gate_holds_on_scorer_removed_or_added(tmp_path, repo):
+def test_gate_holds_on_scorer_removed(tmp_path, repo):
     code, out = gate(tmp_path, repo, "v3", [consumer(tmp_path, "c", {"terms": "1", "grounding": "2"})])
     assert out["c"]["decision"] == "hold" and "grounding" in out["c"]["reason"]
+
+
+def test_gate_goes_when_a_scorer_was_added(tmp_path, repo):
     code, out = gate(tmp_path, repo, "v1", [consumer(tmp_path, "d", {"terms": "1"})])
-    assert out["d"]["decision"] == "hold" and "missing" in out["d"]["reason"]
+    assert code == 0 and out["d"]["decision"] == "go"
+
+
+def test_gate_reason_names_the_way_back(tmp_path, repo):
+    kept = {"file": "baseline-outputs.json", "sha256": "0" * 64}
+    code, out = gate(tmp_path, repo, "v2", [
+        consumer(tmp_path, "with", {"terms": "1", "grounding": "2"}, outputs=kept),
+        consumer(tmp_path, "without", {"terms": "1", "grounding": "2"}),
+    ])
+    assert out["with"]["reason"].endswith("rescore the kept outputs")
+    assert out["without"]["reason"].endswith("rebuild the baseline")
 
 
 def test_gate_holds_on_missing_baseline_and_skips_other_packages(tmp_path, repo):

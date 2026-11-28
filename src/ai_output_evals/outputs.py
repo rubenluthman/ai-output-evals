@@ -108,6 +108,9 @@ def rescore(
                 "provenance": e.get("provenance"),
                 "error": None,
                 "output": raw,
+                # The provenance describes the program run and the scorers of that time; this row's
+                # scores come from the release named here, with the versions in "versions".
+                "rescored_with": __version__,
             }
         )
     return rows

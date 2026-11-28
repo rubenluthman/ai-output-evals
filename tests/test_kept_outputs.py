@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_output_evals import cli
+from ai_output_evals import __version__, cli
 from ai_output_evals.compare import compare, make_baseline
 from ai_output_evals.export import write_run
 from ai_output_evals.replay import build_output
@@ -76,6 +76,7 @@ def test_round_trip_gives_the_same_scores(kept):
     key = lambda r: (r["condition"], r["case"], r["repeat"])
     assert [(key(r), r["scores"]) for r in again["rows"]] == [(key(r), r["scores"]) for r in run["rows"]]
     assert again["rows"][0]["provenance"] == run["rows"][0]["provenance"]
+    assert {r["rescored_with"] for r in again["rows"]} == {__version__}
     assert again["scorer_versions"] == run["scorer_versions"]
     # an ordinary run file: baseline accepts it and compare finds nothing changed
     base = make_baseline(again)

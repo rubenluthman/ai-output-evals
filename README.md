@@ -104,11 +104,26 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 
 ## Output
 
-`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance` and `error`. Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
+`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
 
 `ai-output-evals baseline` also keeps each case's program `prompt_hash` values (`prompt_hashes`, empty when the program reports none). When `compare` finds a worse or better score whose prompt hashes differ from the baseline's, it keeps the status, so a worse score still exits 1, and ends the line with `prompt changed since the baseline`. The summary then counts those scores and says to rebuild the baseline if the prompt change was intended. A baseline without hashes, or a program that reports none, gives no mark.
 
 Use `--parallel N` to run at most N programs at once, repeats included. `--parallel 1` runs them strictly one after another, which a program that loads a large local model needs. N must be 1 or more. Without the option, Inspect decides how many run at once. A paid run always goes one at a time, so `--paid` with `--parallel` above 1 is refused.
+
+## Comparing over time
+
+A score is comparable with another only when both came from the same scorer version, so every comparison within one study should use one release of this package. Record the release (`scorer_versions` in the run file) with the study.
+
+A scorer will change during a long study. To keep the old and new scores comparable, keep the outputs and score them again, instead of running the program again and getting new outputs:
+
+```bash
+ai-output-evals baseline run.json -o baseline.json --keep-outputs baseline-outputs.json
+# later, with a newer release installed:
+ai-output-evals rescore baseline-outputs.json --cases cases/ --out run.json --baseline baseline.json
+ai-output-evals baseline run.json -o baseline.json --keep-outputs baseline-outputs.json
+```
+
+`--keep-outputs` is opt-in: a baseline of real recordings must never pick up private outputs by default. It writes a second file (schema `ai-output-evals-outputs-1`) with each row's output and provenance, and the baseline records that file's name and SHA-256 under `outputs`. `rescore` scores each output with the installed scorers and writes an ordinary run file; it takes seconds, runs no program and reads no key. It refuses an entry whose case files no longer match the `input_sha256` in its provenance, and, with `--baseline`, an outputs file whose hash differs from the one the baseline records. At the end of a study, rescore all kept outputs with any one release, so every score in the study comes from the same scorers. The reason is in [docs/adr/0002-kept-outputs.md](docs/adr/0002-kept-outputs.md).
 
 ## Scorers
 

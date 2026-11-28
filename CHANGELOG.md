@@ -2,6 +2,8 @@
 
 ## [0.4.2] - Unreleased
 
+- Run rows carry the program's `output`. `baseline --keep-outputs FILE` writes the outputs to their own file and records its hash; the new `rescore` command scores them again with the installed scorers in seconds, with no program and no key, so scores before and after a scorer change stay comparable.
+
 - A scorer that is new in a release no longer holds a consumer in `scripts/consumers-gate`; a changed or removed scorer still does.
 
 ## [0.4.1] - 2026-11-27

@@ -59,7 +59,8 @@ def prompt_hashes(rows: list[dict[str, Any]]) -> dict[tuple[str, str], list[str]
     return {k: sorted(v) for k, v in groups.items()}
 
 
-def make_baseline(run: dict[str, Any]) -> dict[str, Any]:
+def make_baseline(run: dict[str, Any], outputs: dict[str, str] | None = None) -> dict[str, Any]:
+    """``outputs`` is {"file": name, "sha256": hash} of the kept outputs file, when there is one."""
     if run.get("schema") != RUN_SCHEMA:
         raise CompareError("not an ai-output-evals run file")
     hashes = prompt_hashes(run["rows"])
@@ -68,12 +69,15 @@ def make_baseline(run: dict[str, Any]) -> dict[str, Any]:
         for (c, case, s), stats in sorted(summarise(run["rows"]).items())
     ]
     versions = run["scorer_versions"]
-    return {
+    base: dict[str, Any] = {
         "schema": BASELINE_SCHEMA,
         "scorer_versions": versions,
         "higher_is_better": {n: SCORERS[n].higher_is_better for n in versions if n in SCORERS},
         "entries": entries,
     }
+    if outputs:
+        base["outputs"] = dict(outputs)
+    return base
 
 
 @dataclass

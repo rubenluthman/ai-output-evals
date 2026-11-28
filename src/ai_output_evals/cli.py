@@ -1,4 +1,4 @@
-"""Command line: ``ai-output-evals run | check | score | baseline | compare | prices``."""
+"""Command line: ``ai-output-evals run | check | score | baseline | rescore | compare | prices``."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, guard
+from . import outputs as kept
 from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
 from .runner import case_paths, find_cases, load_case
@@ -96,14 +97,34 @@ def _cmd_score(a: argparse.Namespace) -> int:
 def _cmd_baseline(a: argparse.Namespace) -> int:
     try:
         run = load_json(a.run)
-        base = make_baseline(run)
+        saved = kept.dump(kept.make_outputs(run)) if a.keep_outputs else None
+        ref = {"file": Path(a.keep_outputs).name, "sha256": kept.sha256_bytes(saved)} if saved else None
+        base = make_baseline(run, ref)
     except CompareError as e:
         print(e, file=sys.stderr)
         return 2
     for e in error_rows(run["rows"]):
         print(f"warning: {e['case']} repeat {e['repeat']} failed and is left out: {e['error']}", file=sys.stderr)
+    if saved:
+        Path(a.keep_outputs).write_bytes(saved)
+        print(f"outputs of {len(json.loads(saved)['entries'])} rows written to {a.keep_outputs}")
     Path(a.output).write_text(json.dumps(base, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"baseline with {len(base['entries'])} entries written to {a.output}")
+    return 0
+
+
+def _cmd_rescore(a: argparse.Namespace) -> int:
+    try:
+        data, digest = kept.load_outputs(a.outputs)
+        base = load_json(a.baseline) if a.baseline else None
+        rows = kept.rescore(data, digest, a.cases, base)
+    except (CompareError, ValueError, TypeError, AttributeError, OSError) as e:
+        print(f"cannot rescore: {e}", file=sys.stderr)
+        return 2
+    from .export import write_run
+
+    write_run(rows, a.out)
+    print(f"{len(rows)} rows rescored and written to {a.out}")
     return 0
 
 
@@ -185,7 +206,15 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("baseline", help="summarise a run as a baseline file")
     b.add_argument("run")
     b.add_argument("-o", "--output", default="baseline.json")
+    b.add_argument("--keep-outputs", metavar="OUTPUTS_FILE", help="also write the run's outputs to this file and record its name and hash, so a later release can rescore them")
     b.set_defaults(fn=_cmd_baseline)
+
+    rs = sub.add_parser("rescore", help="score kept outputs again with this release's scorers; runs no program")
+    rs.add_argument("outputs", help="an outputs file written by baseline --keep-outputs")
+    rs.add_argument("--cases", required=True, help="the case folder the outputs were made from")
+    rs.add_argument("--out", required=True, help="run file to write")
+    rs.add_argument("--baseline", help="check the outputs file against the hash this baseline records")
+    rs.set_defaults(fn=_cmd_rescore)
 
     c = sub.add_parser("compare", help="compare a run with a baseline; exit 1 if any case got worse")
     c.add_argument("run")

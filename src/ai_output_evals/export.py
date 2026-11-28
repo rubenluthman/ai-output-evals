@@ -27,6 +27,7 @@ def rows_from_log(log) -> list[dict[str, Any]]:
                 "details": meta.get("details", {}),
                 "provenance": meta.get("provenance"),
                 "error": meta.get("error"),
+                "output": (s.metadata or {}).get("output"),
             }
         )
     return rows

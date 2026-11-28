@@ -14,14 +14,15 @@
 | `inspect_ext.py` | The `eval_cases` task and `output_evals` scorer, registered through the `inspect_ai` entry point |
 | `export.py` | Inspect logs to the tidy run file |
 | `compare.py` | Baseline summary and run-to-run comparison, pure Python |
-| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `compare`, `prices` |
+| `outputs.py` | Kept outputs file and `rescore`, pure Python: scores saved outputs again, runs no program |
+| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `prices` |
 
 ## Data flow
 
 1. `ai-output-evals run` builds the task. For a paid run the task constructor shows the estimate and requires the typed confirmation, then builds the program environment with keys removed.
 2. Inspect runs one sample per case and repeat. The solver starts the program through Inspect's `subprocess` helper, reads `output.json` and records provenance.
 3. The scorer calls the pure scorers and stores values, versions and details in the sample's score.
-4. `export.py` writes `run.json`, one row per case, condition and repeat. `ai-output-evals baseline` summarises it; `ai-output-evals compare` checks a run against the summary.
+4. `export.py` writes `run.json`, one row per case, condition and repeat. `ai-output-evals baseline` summarises it; `ai-output-evals compare` checks a run against the summary. With `--keep-outputs`, `baseline` also writes the rows' outputs to their own file, and `ai-output-evals rescore` turns that file back into a run file with the installed scorers (ADR-0002).
 
 Inspect is used with the `mockllm` model because the solver never calls a model; the program under test does whatever it does outside Inspect.
 
@@ -31,5 +32,6 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 |---|---|---|
 | Case folder | Case authors | `case.json` plus files, see README |
 | `output.json` | Program authors | `note`, `answers`, `meta`, see README |
-| `run.json` | Analysts | schema `ai-output-evals-run-1` |
-| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1` |
+| `run.json` | Analysts | schema `ai-output-evals-run-1`; rows carry `output` (optional, absent in files from before 0.4.2) |
+| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; optional `outputs` holds the name and SHA-256 of the kept outputs file |
+| Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance. Opt-in, see ADR-0002 |

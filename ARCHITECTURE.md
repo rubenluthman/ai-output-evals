@@ -15,7 +15,7 @@
 | `export.py` | Inspect logs to the tidy run file |
 | `compare.py` | Baseline summary and run-to-run comparison, pure Python |
 | `outputs.py` | Kept outputs file and `rescore`, pure Python: scores saved outputs again, runs no program |
-| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `prices` |
+| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices` |
 
 ## Data flow
 
@@ -31,7 +31,7 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 | Boundary | Reader | Format |
 |---|---|---|
 | Case folder | Case authors | `case.json` plus files, see README |
-| `output.json` | Program authors | `note`, `answers`, `meta`, see README |
+| `output.json` | Program authors | `note`, `answers`, `transcript`, `meta`, see README |
 | `run.json` | Analysts | schema `ai-output-evals-run-1`; rows carry `output` (optional, absent in files from before 0.4.2) |
 | `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; optional `outputs` holds the name and SHA-256 of the kept outputs file |
 | Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance. Opt-in, see ADR-0002 |

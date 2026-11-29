@@ -17,6 +17,15 @@
       "uv.lock"
     ]
   },
+  "docs_only": {
+    "paths": [
+      "*.md"
+    ],
+    "except": [
+      "README.md",
+      "examples/*"
+    ]
+  },
   "vale": {
     "globs": [
       "*.md",

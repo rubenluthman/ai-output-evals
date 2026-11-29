@@ -162,7 +162,7 @@ The command works the same in an editable install (`uv sync`). The model is neve
 ## Development
 
 ```bash
-./scripts/verify_commit.sh     # tests and the shared commit checks; needs uv, vale and gitleaks
+./scripts/verify_commit.sh     # tests (skipped when only docs changed) and the shared commit checks; needs uv, vale and gitleaks
 scripts/install-hooks.sh       # once after cloning: turns on the tracked hooks
 ```
 

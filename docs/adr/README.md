@@ -1,6 +1,6 @@
 # Decision records
 
-A record has `Status: Active | Retired · Date` and the headings Decision, Why, What we gave up, Revisit if. Edit it in place when the decision changes.
+A record has `Status: Active · Date` and the headings Decision, Why, What we gave up, Revisit if. Edit it in place when the decision changes.
 
 ## Index
 

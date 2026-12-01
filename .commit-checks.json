@@ -1,6 +1,6 @@
 {
-  "version": "v0.7.8",
-  "commit": "fb4f4d7ee12226a44e4eac576f13472f89ff77bb",
+  "version": "v0.7.9",
+  "commit": "d4f0897e571980c95fe1962ffead6091ecfd21bc",
   "source": "https://github.com/rubenluthman/commit-checks.git",
   "visibility": "going-public",
   "email_allow": [],

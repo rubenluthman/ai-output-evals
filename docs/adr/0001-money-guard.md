@@ -18,7 +18,7 @@ Providers have a kind: `replay` (recorded outputs), `local` (a model on this mac
 
 Evaluation programs call hosted models many times, and a run repeats every case. A mistyped command, a script that loops, or a program that quietly falls back to an environment key can spend real money before anyone looks. The owner must never pay by accident, so the safe state is the default: no key, no cost. Spending needs a deliberate act that names a provider, a model and a ceiling.
 
-An AI that removed this guard "to make runs work" would cost money without anyone deciding to spend it, which is why the decision is recorded.
+Undoing this would cost money without anyone deciding to spend it.
 
 ## What we gave up
 

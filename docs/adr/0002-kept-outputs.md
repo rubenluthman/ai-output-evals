@@ -13,7 +13,7 @@ A scorer changes during a long study. Without the outputs, the only way to get c
 
 The file is separate and opt-in because outputs can be private, and a baseline of real recordings must never pick them up by default. A separate file can be left out of a repository on its own, and keeps the baseline diff small.
 
-An AI that removed kept outputs would lose data: the outputs cannot be made again identically.
+Undoing this would lose data: kept outputs cannot be made again identically.
 
 ## What we gave up
 

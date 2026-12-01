@@ -8,3 +8,4 @@ A record has `Status: Active | Retired · Date` and the headings Decision, Why, 
 | --- | --- | --- |
 | [0001](0001-money-guard.md) | Programs run without API keys unless a paid run is confirmed | Active |
 | [0002](0002-kept-outputs.md) | Baselines can keep their outputs in a separate opt-in file | Active |
+| [0003](0003-file-schema-names.md) | Run, baseline and outputs files keep their schema names | Active |

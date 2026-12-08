@@ -11,12 +11,22 @@ from .compare import RUN_SCHEMA
 from .scorers import SCORERS
 
 
+NOT_RUN = "not run: the run stopped after an error"
+
+
 def rows_from_log(log) -> list[dict[str, Any]]:
+    """One row per case and repeat the log's task asked for, including those Inspect never started.
+
+    A sample that raised has no score, so its error comes from the sample itself. Inspect stops a run at
+    the first such error, so cases after it are missing from the log; they get a row marked ``NOT_RUN``.
+    """
     rows = []
+    seen = set()
     for s in log.samples or []:
         score = (s.scores or {}).get("output_evals")
         meta = (score.metadata or {}) if score else {}
         value = score.value if score and isinstance(score.value, dict) else {}
+        seen.add((str(s.id), s.epoch))
         rows.append(
             {
                 "case": str(s.id),
@@ -26,10 +36,27 @@ def rows_from_log(log) -> list[dict[str, Any]]:
                 "versions": meta.get("versions", {}),
                 "details": meta.get("details", {}),
                 "provenance": meta.get("provenance"),
-                "error": meta.get("error"),
+                "error": meta.get("error") or (s.error.message if s.error else None),
                 "output": (s.metadata or {}).get("output"),
             }
         )
+    condition = (log.eval.metadata or {}).get("ai_output_evals_condition", "")
+    for case in log.eval.dataset.sample_ids or []:
+        for repeat in range(1, (log.eval.config.epochs or 1) + 1):
+            if (str(case), repeat) not in seen:
+                rows.append(
+                    {
+                        "case": str(case),
+                        "condition": condition,
+                        "repeat": repeat,
+                        "scores": {},
+                        "versions": {},
+                        "details": {},
+                        "provenance": None,
+                        "error": NOT_RUN,
+                        "output": None,
+                    }
+                )
     return rows
 
 

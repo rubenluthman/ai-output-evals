@@ -70,6 +70,10 @@ def _cmd_run(a: argparse.Namespace) -> int:
         limits = {"max_samples": a.parallel, "max_tasks": 1}
     logs = inspect_eval(task, model="mockllm/model", log_dir=a.log_dir, display="none", **limits)
     rows = [r for log in logs for r in rows_from_log(log)]
+    # Inspect stops a run at the first sample that raises; its rows say so, and so does the exit code.
+    stopped = [log for log in logs if log.status != "success"]
+    for log in stopped:
+        print(f"run stopped early: {log.error.message if log.error else log.status}", file=sys.stderr)
     left_out = task.metadata["ai_output_evals_left_out"]
     run = write_run(rows, a.out, a.held_out, left_out)
     failed = [r for r in run["rows"] if r["error"]]
@@ -79,7 +83,7 @@ def _cmd_run(a: argparse.Namespace) -> int:
     print(f"{len(run['rows'])} rows written to {a.out}; {len(failed)} with errors{note}")
     for r in failed[:5]:
         print(f"  {r['case']} repeat {r['repeat']}: {r['error']}", file=sys.stderr)
-    return 1 if failed else 0
+    return 1 if failed or stopped else 0
 
 
 def _cmd_score(a: argparse.Namespace) -> int:

@@ -2,6 +2,7 @@
 
 ## [0.4.4] - Unreleased
 
+- `run` reports a program that cannot start as an error on its rows and exits 1, instead of reporting success. When a run stops part way, the cases that never ran still get a row, marked as not run.
 ## [0.4.3] - 2026-12-08
 
 - Held-out cases: a `case.json` with `"held_out": true` is left out of `run` and the `inspect` task unless you ask with `--held-out` (`-T held_out=true`), which runs only those cases. `check` marks them.

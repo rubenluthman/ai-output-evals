@@ -131,6 +131,8 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 
 `ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
 
+A program that cannot start (not found, not executable) gives each of its rows the error `cannot start '<program>': <reason>`. If anything else stops the run part way, every case and repeat that never ran still gets a row, with the error `not run: the run stopped after an error`, and `run` prints `run stopped early: <reason>`. `run` exits 1 when any row has an error, so `baseline` leaves those rows out with a warning.
+
 The run file also says which set it holds (`held_out`) and lists the ids of the cases left out because they are in the other set (`left_out`); see [Held-out cases](#held-out-cases).
 
 `ai-output-evals baseline` also keeps each case's program `prompt_hash` values (`prompt_hashes`, empty when the program reports none). When `compare` finds a worse or better score whose prompt hashes differ from the baseline's, it keeps the status, so a worse score still exits 1, and ends the line with `prompt changed since the baseline`. The summary then counts those scores and says to rebuild the baseline if the prompt change was intended. A baseline without hashes, or a program that reports none, gives no mark.

@@ -33,13 +33,18 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
             with tempfile.TemporaryDirectory(prefix="ai-output-evals-") as d:
                 out_dir = Path(d)
                 run_env = {**env, "AI_OUTPUT_EVALS_CONDITION": state.metadata.get("condition", "")}
+                argv = build_argv(template, folder.path, out_dir)
+                start_error = None
                 try:
-                    result = await subprocess(
-                        build_argv(template, folder.path, out_dir), env=run_env, timeout=timeout, capture_output=True
-                    )
+                    result = await subprocess(argv, env=run_env, timeout=timeout, capture_output=True)
                     code, err = result.returncode, result.stderr[-500:]
-                except TimeoutError:
+                except TimeoutError:  # a subclass of OSError, so it comes first
                     code, err = -1, "timed out"
+                except OSError as e:
+                    # The program never started (missing, not executable): an error row, like a non-zero exit,
+                    # so the other cases still run.
+                    code, err = -1, ""
+                    start_error = f"cannot start {argv[0]!r}: {e.strerror or e}"
                 collected = collect_output(out_dir)
         except BaseException:
             # The program may have spent money before it failed, so charge the estimate as for a run
@@ -47,9 +52,7 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
             ledger.record(None)
             raise
         ledger.record(collected.meta)
-        error = collected.error if code == 0 else f"exit {code}: {err}"
-        if code == 0 and collected.error:
-            error = collected.error
+        error = start_error or (collected.error if code == 0 else f"exit {code}: {err}")
         state.metadata["output"] = {
             "note": collected.output.note,
             "answers": collected.output.answers,

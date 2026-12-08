@@ -244,3 +244,45 @@ def test_a_case_that_ran_is_never_called_moved():
 def test_a_held_out_summary_says_so():
     r = compare(held(BASE_RUN), make_baseline(held(BASE_RUN)))
     assert r.text().startswith("held-out cases: 0 worse")
+
+
+def _log(samples, ids, epochs=1, condition="c"):
+    from types import SimpleNamespace as NS
+
+    return NS(
+        samples=samples,
+        eval=NS(dataset=NS(sample_ids=ids), config=NS(epochs=epochs), metadata={"ai_output_evals_condition": condition}),
+    )
+
+
+def _sample(id, epoch=1, error=None, score_error=None):
+    from types import SimpleNamespace as NS
+
+    scores = {"output_evals": NS(value={}, metadata={"error": score_error})} if score_error else {}
+    return NS(id=id, epoch=epoch, scores=scores, metadata={"condition": "c"}, error=NS(message=error) if error else None)
+
+
+def test_rows_from_log_reads_the_sample_error_when_the_score_has_none():
+    from ai_output_evals.export import rows_from_log
+
+    rows = rows_from_log(_log([_sample("a", error="ValueError('x')"), _sample("b", score_error="exit 3: y")], ["a", "b"]))
+    assert [r["error"] for r in rows] == ["ValueError('x')", "exit 3: y"]
+
+
+def test_rows_from_log_adds_a_row_for_each_case_and_repeat_that_never_ran():
+    from ai_output_evals.export import rows_from_log
+
+    rows = rows_from_log(_log([_sample("a", 1, error="boom")], ["a", "b"], epochs=2))
+    assert sorted((r["case"], r["repeat"], r["error"]) for r in rows) == [
+        ("a", 1, "boom"),
+        ("a", 2, "not run: the run stopped after an error"),
+        ("b", 1, "not run: the run stopped after an error"),
+        ("b", 2, "not run: the run stopped after an error"),
+    ]
+    assert all(r["condition"] == "c" for r in rows)
+
+
+def test_rows_from_log_without_sample_ids_adds_nothing():
+    from ai_output_evals.export import rows_from_log
+
+    assert len(rows_from_log(_log([_sample("a")], None))) == 1

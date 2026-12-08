@@ -363,3 +363,31 @@ def test_the_inspect_task_filters_the_same_way(tmp_path):
     assert [s.id for s in eval_cases(cases=cases, cmd=REPLAY, held_out=True).dataset] == ["z"]
     with pytest.raises(ValueError, match="pass --held-out"):
         eval_cases(cases=str(tmp_path / "cases" / "z"), cmd=REPLAY)
+
+
+def test_a_program_that_cannot_start_is_an_error_row(tmp_path, capsys):
+    _make_cases(tmp_path / "cases", n=2)
+    code, run = run_cli(tmp_path, cmd="no-such-program-ai-output-evals {case} {out}", cases=tmp_path / "cases")
+    assert code == 1
+    assert [r["case"] for r in run["rows"]] == ["c0", "c1"]
+    for r in run["rows"]:
+        assert r["error"] == "cannot start 'no-such-program-ai-output-evals': No such file or directory"
+        assert r["scores"] == {}
+    assert capsys.readouterr().out.endswith("; 2 with errors\n")
+
+
+def test_a_run_stopped_by_an_error_still_has_a_row_per_case(tmp_path, monkeypatch, capsys):
+    async def crash(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("ai_output_evals.inspect_ext.subprocess", crash)
+    _make_cases(tmp_path / "cases", n=3)
+    code, run = run_cli(tmp_path, "--parallel", "1", "--repeats", "2", cases=tmp_path / "cases")
+    assert code == 1
+    rows = run["rows"]
+    assert [(r["case"], r["repeat"]) for r in rows] == [(f"c{i}", e) for i in range(3) for e in (1, 2)]
+    assert all(r["error"] for r in rows)
+    assert any("boom" in r["error"] for r in rows)
+    assert any(r["error"] == "not run: the run stopped after an error" for r in rows)
+    err = capsys.readouterr().err
+    assert "run stopped early: " in err and "boom" in err

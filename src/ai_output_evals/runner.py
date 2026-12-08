@@ -19,7 +19,7 @@ from typing import Any, Mapping
 
 from . import __version__
 from .scorers import SCORERS, Case, Output
-from .text import STOPWORDS
+from .text import STOPWORDS, words
 
 
 @dataclass
@@ -108,7 +108,34 @@ def load_case(path: str | Path) -> CaseFolder:
         )
     except ValueError as e:
         raise ValueError(f"{path}/case.json: {e}") from None
+    key_file = path / "answer_key.json"
+    if key_file.exists():
+        case.answer_key = _load_answer_key(key_file, case.questions)
+        case.answer_key_sha256 = sha256_file(key_file)
     return CaseFolder(path, data, case, {n: sha256_file(path / n) for n in hashed})
+
+
+def _load_answer_key(file: Path, questions: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """The accepted answers per question id. Not part of ``input_sha256`` (ADR-0006)."""
+    try:
+        key = json.loads(file.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"{file}: not valid JSON: {e}") from None
+    if not isinstance(key, dict):
+        raise ValueError(f"{file}: must be a JSON object of question id to a list of accepted answers")
+    answerable = {q.get("id"): bool(q.get("answerable")) for q in questions}
+    for qid, accepted in key.items():
+        if qid not in answerable:
+            raise ValueError(f"{file}: {qid!r} is not a question in case.json")
+        if not answerable[qid]:
+            raise ValueError(f"{file}: {qid!r} is not answerable, so it cannot have an accepted answer")
+        if (
+            not isinstance(accepted, list)
+            or not accepted
+            or not all(isinstance(a, str) and words(a) for a in accepted)
+        ):
+            raise ValueError(f"{file}: {qid!r} must be a non-empty list of texts with at least one word each")
+    return key
 
 
 def case_paths(root: str | Path) -> list[Path]:

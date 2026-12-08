@@ -91,5 +91,29 @@
         "fick filmen"
       ]
     ]
+  },
+  "wrong_answer": {
+    "label": "a wrong answer to the answerable question, naming a person from the sources",
+    "replace": [],
+    "answers": {
+      "q1": {
+        "answer": "Gunnar Fischer skrev musiken.",
+        "open": false
+      }
+    }
+  },
+  "repeated_question": {
+    "label": "each answer repeats its question",
+    "replace": [],
+    "answers": {
+      "q1": {
+        "answer": "Vem skrev musiken?",
+        "open": false
+      },
+      "q2": {
+        "answer": "Vad kostade filmen att göra?",
+        "open": false
+      }
+    }
   }
 }

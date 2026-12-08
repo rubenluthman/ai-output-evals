@@ -31,6 +31,7 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 | Boundary | Reader | Format |
 |---|---|---|
 | Case folder | Case authors | `case.json` plus files, see README |
+| `answer_key.json` | Case authors | Optional, beside `case.json`: question id to a list of accepted answers. Outside `input_sha256`; its SHA-256 is `Case.answer_key_sha256`. Programs must not read it. See ADR-0006 |
 | `output.json` | Program authors | `note`, `answers`, `transcript`, `meta`, see README |
 | `run.json` | Analysts | schema `ai-output-evals-run-1`; rows carry `output` (optional, absent in files from before 0.4.2); optional `held_out` (the set the run holds, absent means everyday) and `left_out` (case ids in the other set, absent means none) |
 | `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; optional `outputs` holds the name and SHA-256 of the kept outputs file; optional `held_out`, copied from the run (absent means everyday) |

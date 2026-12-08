@@ -77,6 +77,16 @@ A case is a folder holding `case.json` and the files it names. `ai-output-evals 
 
 A scorer whose input a case does not give is skipped for that case, not scored as zero.
 
+### Answer key
+
+A case folder may also hold `answer_key.json`, which gives the accepted answers to its answerable questions:
+
+```json
+{"q1": ["Liv Ullmann", "Ullmann"]}
+```
+
+Each key is the id of a question with `answerable: true`; each value is a non-empty list of texts with at least one word. `check`, `run` and `rescore` refuse a malformed file and name it. The `questions` score then counts an answerable question as right only when its answer contains one of the accepted answers (word by word, ignoring case); a question without a key counts as right when answered, and is listed as `unchecked`. The file is kept out of the case's `input_sha256`, so you can correct a key and `rescore` the kept outputs without running the program again. Details are in [docs/scorers.md](docs/scorers.md).
+
 ## Held-out cases
 
 A program tuned against a set of cases does well on those cases whether or not it got better. Held-out cases test it on cases it was never tuned against. Mark a case with `"held_out": true` in its `case.json`; every other case is an everyday case.
@@ -125,7 +135,7 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 }
 ```
 
-`note` is Markdown. `transcript` is plain text, for a speech engine; it is optional, and a missing one scores 1.0 on `wer` when the case has a reference transcript. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. The program exits with status 0; any other status is recorded as an error for that row.
+`note` is Markdown. `transcript` is plain text, for a speech engine; it is optional, and a missing one scores 1.0 on `wer` when the case has a reference transcript. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. The program exits with status 0; any other status is recorded as an error for that row. The program must not read `answer_key.json`.
 
 ## Output
 

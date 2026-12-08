@@ -194,3 +194,53 @@ def test_an_id_that_is_not_a_name_is_invalid(tmp_path, capsys, bad):
     out = capsys.readouterr().out
     assert f"invalid  {tmp_path / 'bad'}: {tmp_path / 'bad'}/case.json: id must be a non-empty string\n" in out
     assert out.endswith("1 of 2 cases valid\n")
+
+
+QS = [{"id": "q1", "text": "Who?", "answerable": True}, {"id": "q2", "text": "Why?", "answerable": False}]
+
+
+def write_key(root, name, data, raw=False):
+    (root / name / "answer_key.json").write_text(data if raw else json.dumps(data), encoding="utf-8")
+
+
+def test_missing_answer_key_means_no_key(tmp_path):
+    make_case(tmp_path, "a", questions=QS)
+    f = load_case(tmp_path / "a")
+    assert f.case.answer_key is None and f.case.answer_key_sha256 is None
+
+
+def test_answer_key_loads_with_its_hash_and_stays_out_of_input_sha256(tmp_path):
+    import hashlib
+
+    make_case(tmp_path, "a", questions=QS)
+    before = load_case(tmp_path / "a").input_sha256
+    write_key(tmp_path, "a", {"q1": ["Liv Ullmann", "Ullmann"]})
+    f = load_case(tmp_path / "a")
+    assert f.case.answer_key == {"q1": ["Liv Ullmann", "Ullmann"]}
+    assert f.case.answer_key_sha256 == hashlib.sha256((tmp_path / "a" / "answer_key.json").read_bytes()).hexdigest()
+    assert f.input_sha256 == before and "answer_key.json" not in f.input_sha256
+
+
+@pytest.mark.parametrize(
+    "data",
+    [["q1"], {"q1": "Ullmann"}, {"q1": []}, {"q1": [""]}, {"q1": ["..."]}, {"q1": [3]}, {"q9": ["x"]}, {"q2": ["x"]}],
+)
+def test_malformed_answer_key_is_refused_naming_the_file(tmp_path, data):
+    make_case(tmp_path, "a", questions=QS)
+    write_key(tmp_path, "a", data)
+    with pytest.raises(ValueError, match=r"a/answer_key\.json"):
+        load_case(tmp_path / "a")
+
+
+def test_answer_key_that_is_not_json_is_refused_naming_the_file(tmp_path):
+    make_case(tmp_path, "a", questions=QS)
+    write_key(tmp_path, "a", "{nope", raw=True)
+    with pytest.raises(ValueError, match=r"a/answer_key\.json"):
+        load_case(tmp_path / "a")
+
+
+def test_check_reports_a_bad_answer_key(tmp_path, capsys):
+    make_case(tmp_path, "a", questions=QS)
+    write_key(tmp_path, "a", {"q2": ["x"]})
+    assert cli.main(["check", str(tmp_path)]) == 1
+    assert "answer_key.json" in capsys.readouterr().out

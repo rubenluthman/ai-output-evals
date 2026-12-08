@@ -119,5 +119,27 @@
     "structure_f1": 1.0,
     "structure_error": 0.0,
     "wer": 0.016667
+  },
+  "wrong_answer": {
+    "terms": 1.0,
+    "grounding": 1.0,
+    "unsupported": 0.0,
+    "language": 1.0,
+    "questions": 0.5,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0,
+    "wer": 0.0
+  },
+  "repeated_question": {
+    "terms": 1.0,
+    "grounding": 1.0,
+    "unsupported": 0.0,
+    "language": 1.0,
+    "questions": 0.0,
+    "citations": 1.0,
+    "structure_f1": 1.0,
+    "structure_error": 0.0,
+    "wer": 0.0
   }
 }

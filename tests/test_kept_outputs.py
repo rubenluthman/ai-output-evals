@@ -237,3 +237,24 @@ def test_baseline_refuses_a_run_of_only_errors_and_keeps_the_old_file(tmp_path, 
     assert code == 2
     assert (tmp_path / "b.json").read_text() == "old"
     assert not (tmp_path / "outputs.json").exists()
+
+
+def test_rescore_applies_a_key_added_after_the_outputs_were_kept(kept, tmp_path_factory):
+    tmp, run = kept
+    cases = tmp_path_factory.mktemp("cases") / "bergman"
+    shutil.copytree(EXAMPLES, cases)
+    for k in cases.rglob("answer_key.json"):
+        k.unlink()
+    # keep outputs from a keyless copy, then add a wrong key
+    rows = original_rows(cases)
+    write_run(rows, tmp / "run2.json")
+    assert cli.main(["baseline", str(tmp / "run2.json"), "-o", str(tmp / "b2.json"), "--keep-outputs", str(tmp / "o2.json")]) == 0
+    target = cases / "persona-en"
+    (target / "answer_key.json").write_text(json.dumps({"q1": ["Nobody Atall"]}), encoding="utf-8")
+    code = cli.main(["rescore", str(tmp / "o2.json"), "--cases", str(cases), "--out", str(tmp / "r2.json"),
+                     "--baseline", str(tmp / "b2.json")])
+    assert code == 0
+    again = json.loads((tmp / "r2.json").read_text())
+    by = {(r["case"], r["repeat"]): r for r in again["rows"]}
+    assert by[("persona-en", 1)]["scores"]["questions"] == 0.5
+    assert by[("persona-sv", 1)]["scores"]["questions"] == 1.0

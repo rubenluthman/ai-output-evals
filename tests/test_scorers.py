@@ -270,3 +270,75 @@ def test_language_drops_fixed_lines():
     r = run("language", case, note)
     assert r.value == 1.0
     assert r.details["decided"] == 1
+
+
+KEYED = [{"id": "a", "text": "?", "answerable": True}]
+
+
+def keyed(*accepted, language="en", questions=KEYED, key_id="a"):
+    return Case(language=language, questions=questions, answer_key={key_id: list(accepted)},
+                answer_key_sha256="f" * 64)
+
+
+def test_questions_version_is_two():
+    assert SCORERS["questions"].version == "2"
+
+
+def test_questions_keyed_right_answer():
+    r = run("questions", keyed("Liv Ullmann"), answers=[{"id": "a", "answer": "It is liv ullmann, I think."}])
+    assert r.value == 1.0
+    assert r.details == {"matched": 1, "total": 1, "checked": 1, "unchecked": [], "wrong": [], "key_sha256": "f" * 64}
+
+
+def test_questions_keyed_wrong_answer_names_answer_and_accepted():
+    r = run("questions", keyed("Liv Ullmann", "Ullmann"), answers=[{"id": "a", "answer": "Who plays Maria?"}])
+    assert r.value == 0.0
+    assert r.details["wrong"] == [
+        {"id": "a", "problem": "wrong_answer", "answer": "Who plays Maria?", "accepted": ["Liv Ullmann", "Ullmann"]}
+    ]
+
+
+def test_questions_keyed_open_is_missed_answer():
+    r = run("questions", keyed("Ullmann"), answers=[{"id": "a", "answer": "", "open": True}])
+    assert r.value == 0.0 and r.details["wrong"] == [{"id": "a", "problem": "missed_answer"}]
+
+
+def test_questions_unkeyed_answered_counts_right_and_is_unchecked():
+    case = Case(questions=KEYED)
+    r = run("questions", case, answers=[{"id": "a", "answer": "anything"}])
+    assert r.value == 1.0 and r.details["unchecked"] == ["a"] and r.details["checked"] == 0
+    assert "key_sha256" not in r.details
+
+
+def test_questions_unanswerable_answered_and_open():
+    q = [{"id": "a", "text": "?", "answerable": False}]
+    case = Case(questions=q)
+    assert run("questions", case, answers=[{"id": "a", "answer": "x"}]).details["wrong"] == [
+        {"id": "a", "problem": "invented_answer"}
+    ]
+    assert run("questions", case, answers=[{"id": "a", "answer": "", "open": True}]).value == 1.0
+
+
+def test_questions_one_of_several_accepted_answers_matches():
+    r = run("questions", keyed("Liv Ullmann", "Ullmann"), answers=[{"id": "a", "answer": "Ullmann does."}])
+    assert r.value == 1.0
+
+
+def test_questions_phrase_words_must_be_consecutive():
+    r = run("questions", keyed("Liv Ullmann"), answers=[{"id": "a", "answer": "Ullmann, Liv"}])
+    assert r.value == 0.0
+
+
+def test_questions_swedish_one_word_key_inside_inflected_word():
+    r = run("questions", keyed("prästgård", language="sv"), answers=[{"id": "a", "answer": "Den ligger i prästgården."}])
+    assert r.value == 1.0
+
+
+def test_questions_english_key_inside_longer_word_fails():
+    r = run("questions", keyed("Norway"), answers=[{"id": "a", "answer": "A Norwayish village."}])
+    assert r.value == 0.0
+
+
+def test_questions_key_sha256_only_with_a_file():
+    case = Case(questions=KEYED, answer_key={"a": ["x"]})
+    assert "key_sha256" not in run("questions", case, answers=[{"id": "a", "answer": "x"}]).details

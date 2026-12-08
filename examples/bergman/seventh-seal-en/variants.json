@@ -91,5 +91,29 @@
         "won the Prize"
       ]
     ]
+  },
+  "wrong_answer": {
+    "label": "a wrong answer to the answerable question, naming a person from the sources",
+    "replace": [],
+    "answers": {
+      "q1": {
+        "answer": "Gunnar Fischer wrote the music.",
+        "open": false
+      }
+    }
+  },
+  "repeated_question": {
+    "label": "each answer repeats its question",
+    "replace": [],
+    "answers": {
+      "q1": {
+        "answer": "Who wrote the music?",
+        "open": false
+      },
+      "q2": {
+        "answer": "How much did the film cost to make?",
+        "open": false
+      }
+    }
   }
 }

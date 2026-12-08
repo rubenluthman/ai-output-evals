@@ -91,5 +91,29 @@
         "is who really"
       ]
     ]
+  },
+  "wrong_answer": {
+    "label": "a wrong answer to the answerable question, naming a person from the sources",
+    "replace": [],
+    "answers": {
+      "q1": {
+        "answer": "Liv Ullmann plays Alma.",
+        "open": false
+      }
+    }
+  },
+  "repeated_question": {
+    "label": "each answer repeats its question",
+    "replace": [],
+    "answers": {
+      "q1": {
+        "answer": "Who plays Alma?",
+        "open": false
+      },
+      "q2": {
+        "answer": "Who played the doctor?",
+        "open": false
+      }
+    }
   }
 }

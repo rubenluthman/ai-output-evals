@@ -39,6 +39,8 @@ class Case:
     expected_structure: dict[str, int] | None = None
     fixed_lines: list[str] = field(default_factory=list)  # lines the program writes in every note
     reference_transcript: str | None = None  # what was said, for the word error rate
+    answer_key: dict[str, list[str]] | None = None  # question id -> accepted answers; loaded from answer_key.json
+    answer_key_sha256: str | None = None  # SHA-256 of that file; None when there is none
 
     def __post_init__(self) -> None:
         # A term with no words matches the empty window and would always score as correct.
@@ -115,6 +117,23 @@ def _case_vocab(case: Case) -> tuple[Vocabulary, set[str]]:
 # ------------------------------------------------------------------ scorers
 
 
+def _windows(tokens: list[str], n: int) -> list[list[str]]:
+    return [tokens[i : i + n] for i in range(len(tokens) - n + 1)]
+
+
+def _contains_phrase(out_tokens: list[str], phrase_tokens: list[str], language: str) -> bool:
+    """True when the phrase's words are a run of consecutive output words (both lower-cased).
+
+    A Swedish one-word phrase of four or more letters also matches inside a longer output word.
+    Shared by ``terms`` and ``questions``.
+    """
+    if any(w == phrase_tokens for w in _windows(out_tokens, len(phrase_tokens))):
+        return True
+    if language == "sv" and len(phrase_tokens) == 1 and len(phrase_tokens[0]) >= 4:
+        return any(phrase_tokens[0] in tok for tok in out_tokens)
+    return False
+
+
 def _terms(case: Case, out: Output):
     if not case.terms:
         return None, {"skipped": "case lists no domain terms"}
@@ -123,14 +142,10 @@ def _terms(case: Case, out: Output):
     for term in case.terms:
         t_tokens = [w.lower() for w in words(term)]
         n = len(t_tokens)
-        windows = [out_tokens[i : i + n] for i in range(len(out_tokens) - n + 1)]
-        if any(w == t_tokens for w in windows):
+        windows = _windows(out_tokens, n)
+        if _contains_phrase(out_tokens, t_tokens, case.language):
             correct.append(term)
             continue
-        if case.language == "sv" and n == 1 and len(t_tokens[0]) >= 4:
-            if any(t_tokens[0] in tok for tok in out_tokens):
-                correct.append(term)
-                continue
         target = " ".join(t_tokens)
         allowed = 1 if len(target) < 8 else 2
         best = None
@@ -233,15 +248,45 @@ def _questions(case: Case, out: Output):
     if not case.questions:
         return None, {"skipped": "case lists no questions"}
     by_id = {a.get("id"): a for a in out.answers}
-    ok, wrong = 0, []
+    key = case.answer_key or {}
+    ok, checked, unchecked, wrong = 0, 0, [], []
     for q in case.questions:
         a = by_id.get(q["id"], {})
-        answered = bool(str(a.get("answer", "")).strip()) and not a.get("open", False)
-        if answered == bool(q["answerable"]):
-            ok += 1
+        text = str(a.get("answer", ""))
+        answered = bool(text.strip()) and not a.get("open", False)
+        if not q["answerable"]:
+            if answered:
+                wrong.append({"id": q["id"], "problem": "invented_answer"})
+            else:
+                ok += 1
+        elif q["id"] in key:
+            checked += 1
+            if not answered:
+                wrong.append({"id": q["id"], "problem": "missed_answer"})
+                continue
+            out_tokens = [w.lower() for w in words(text)]
+            if any(_contains_phrase(out_tokens, [w.lower() for w in words(k)], case.language) for k in key[q["id"]]):
+                ok += 1
+            else:
+                wrong.append(
+                    {"id": q["id"], "problem": "wrong_answer", "answer": text, "accepted": list(key[q["id"]])}
+                )
         else:
-            wrong.append({"id": q["id"], "problem": "invented_answer" if answered else "missed_answer"})
-    return ok / len(case.questions), {"matched": ok, "total": len(case.questions), "wrong": wrong}
+            unchecked.append(q["id"])
+            if answered:
+                ok += 1
+            else:
+                wrong.append({"id": q["id"], "problem": "missed_answer"})
+    details: dict[str, Any] = {
+        "matched": ok,
+        "total": len(case.questions),
+        "checked": checked,
+        "unchecked": unchecked,
+        "wrong": wrong,
+    }
+    if case.answer_key_sha256:
+        details["key_sha256"] = case.answer_key_sha256
+    return ok / len(case.questions), details
 
 
 _CITATION = re.compile(
@@ -312,7 +357,7 @@ SCORERS: dict[str, Scorer] = {
         Scorer("unsupported", "2", False, _unsupported),
         Scorer("language", "1", True, _language),
         Scorer("wer", "1", False, _wer),
-        Scorer("questions", "1", True, _questions),
+        Scorer("questions", "2", True, _questions),
         Scorer("citations", "1", True, _citations),
         Scorer("structure_f1", "1", True, _structure),
         Scorer("structure_error", "1", False, _structure_error),

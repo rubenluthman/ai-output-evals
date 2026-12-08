@@ -1,6 +1,6 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `2`; the others, `language` and `wer` included, are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding`, `unsupported` and `questions` are version `2`; the others, `language` and `wer` included, are version `1`.
 
 Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
@@ -82,15 +82,22 @@ Prior work: word error rate as used in speech recognition evaluation, computed b
 
 ## Questions
 
-Score name: `questions`.
+Score name: `questions`. Version `2`.
 
-Share of the case's `?` questions that are answered or left open as expected. Higher is better. Skipped when the case lists no questions.
+Share of the case's `?` questions that are right. Higher is better. Skipped when the case lists no questions.
 
-- A question marked `answerable: true` should be answered; `answerable: false` (the sources cannot answer it) should be left open.
-- An answer counts as answered when its text is not empty and `open` is not true. A question missing from the output counts as open.
-- Value = matches / questions. Details name each mismatch as `invented_answer` (answered when it should be open) or `missed_answer`.
+- A question marked `answerable: false` (the sources cannot answer it) is right when left open. An answer counts as answered when its text is not empty and `open` is not true. A question missing from the output counts as open.
+- A question marked `answerable: true` and listed in the case's `answer_key.json` is right when it is answered and the answer contains an accepted answer. Answered with no match is `wrong_answer`; left open is `missed_answer`.
+- An answerable question with no key is right when answered, as in version 1, and is listed in `unchecked`. The score checks only that it was answered.
+- Value = right / questions. Details: `matched`, `total`, `checked` (answerable questions with a key), `unchecked` (ids), `wrong` (each `{id, problem}`; a `wrong_answer` also has `answer` and `accepted`; an unanswerable question that was answered is `invented_answer`) and, when the case has a key file, `key_sha256`.
 
-Limit: it checks that the program answered, not that the answer is right. Pair it with `grounding` on the answer text if that matters.
+**Answer key.** `answer_key.json` sits beside `case.json`: `{"q1": ["Liv Ullmann", "Ullmann"]}`, a question id to a non-empty list of accepted answers, each with at least one word. The ids must be answerable questions of the case. A malformed file is refused when the case loads. The key is not part of the case's `input_sha256`, so a key can be corrected and the kept outputs rescored without a new run (ADR-0006). A program must not read it.
+
+**Matching.** The answer's words and each accepted answer's words go through the shared word rule and are lower-cased. An accepted answer matches when its words appear as a run of consecutive words in the answer. A Swedish accepted answer of one word with four or more letters also matches inside a longer answer word (*prästgård* in *prästgården*). This is the rule `terms` uses for a correct term. An answer that repeats the question is simply wrong against a key, and counts as answered on an unanswerable question.
+
+Prior work: Adlakha et al., *Evaluating Correctness and Faithfulness of Instruction-Following Models for Question Answering* (TACL 2024), find that token recall, the share of the reference answer's tokens found in the response, agrees with human judgement better than exact match for verbose answers and does not penalise extra words; this is its strict form (all tokens, in order). Kamalloo et al., *Evaluating Open-Domain Question Answering in the Era of Large Language Models* (ACL 2023), find that lexical matching against one gold answer misses correct answers worded differently, hence a list of accepted answers.
+
+Limits: an answer that names the right person in a negation ("not Liv Ullmann") passes; an answer that lists every name in the sources passes; a misspelled or differently inflected name fails unless listed (an English possessive such as *Ullmann's* is one word); an answer in digits does not match a number in words; a question without a key is checked only for being answered.
 
 ## Citations
 

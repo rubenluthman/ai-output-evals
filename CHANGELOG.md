@@ -2,6 +2,8 @@
 
 ## [0.4.5] - Unreleased
 
+- `questions` is version 2: a case may hold an `answer_key.json` of accepted answers, and an answerable question counts only when its answer contains one (`wrong_answer` otherwise). A question without a key scores as before and is listed as `unchecked`. The key is outside the case hash, so `rescore` applies a corrected key to kept outputs. A consumer is held at its next roll-out until it rescores.
+
 ## [0.4.4] - 2026-12-08
 
 - Security: the program under test got every API key in the environment, because Inspect's subprocess helper added them back after the money guard removed them. It now gets only the guard's environment. Rotate any key that was set while an untrusted program ran under 0.4.3 or earlier.

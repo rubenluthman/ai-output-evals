@@ -9,6 +9,7 @@ Each case folder has:
 - `variants.json`: planted errors. Each variant edits the reference output in one place. `python -m ai_output_evals.replay {case} {out} --variant NAME` emits it.
 - `expected.json`: the expected score of every scorer on the reference note and on every variant.
 - `case.json`: terms, two questions (one the sources cannot answer), slide count and expected structure.
+- `answer_key.json`: the accepted answer to the answerable question (the name of the person the sources give).
 
 ## Planted errors
 
@@ -24,6 +25,8 @@ Each case folder has:
 | `misheard_word` | One word of the transcript replaced by another (`transcript_replace`) | `wer` is 1 / reference words |
 | `dropped_words` | Two words of the transcript removed | `wer` is 2 / reference words |
 | `answered_unanswerable` | An answer to the question the sources cannot answer | `questions` drops to 0.5 |
+| `wrong_answer` | A wrong answer to the answerable question, naming another person from the sources | `questions` drops to 0.5 (`wrong_answer`) |
+| `repeated_question` | Each answer repeats its question | `questions` drops to 0: q1 is wrong against the key, q2 is answered but unanswerable |
 
 ## Facts
 

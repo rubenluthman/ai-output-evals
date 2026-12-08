@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.4] - Unreleased
+## [0.4.4] - 2026-12-08
 
 - Security: the program under test got every API key in the environment, because Inspect's subprocess helper added them back after the money guard removed them. It now gets only the guard's environment. Rotate any key that was set while an untrusted program ran under 0.4.3 or earlier.
 - `run` reports a program that cannot start as an error on its rows and exits 1, instead of reporting success. When a run stops part way, the cases that never ran still get a row, marked as not run. `baseline` refuses a run where every row has an error, which used to write an empty baseline that every later run passed.

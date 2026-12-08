@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.4.4] - Unreleased
+
 ## [0.4.3] - 2026-12-08
 
 - Held-out cases: a `case.json` with `"held_out": true` is left out of `run` and the `inspect` task unless you ask with `--held-out` (`-T held_out=true`), which runs only those cases. `check` marks them.

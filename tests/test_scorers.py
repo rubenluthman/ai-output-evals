@@ -342,3 +342,35 @@ def test_questions_english_key_inside_longer_word_fails():
 def test_questions_key_sha256_only_with_a_file():
     case = Case(questions=KEYED, answer_key={"a": ["x"]})
     assert "key_sha256" not in run("questions", case, answers=[{"id": "a", "answer": "x"}]).details
+
+
+@pytest.mark.parametrize("case", [keyed("Ullmann"), Case(questions=KEYED)], ids=["keyed", "unkeyed"])
+def test_questions_null_answer_is_missed_answer(case):
+    r = run("questions", case, answers=[{"id": "a", "answer": None}])
+    assert r.value == 0.0 and r.details["wrong"] == [{"id": "a", "problem": "missed_answer"}]
+
+
+def test_questions_null_answer_on_unanswerable_question_is_right():
+    case = Case(questions=[{"id": "a", "text": "?", "answerable": False}])
+    assert run("questions", case, answers=[{"id": "a", "answer": None}]).value == 1.0
+
+
+def test_questions_swedish_number_key_does_not_match_inside_a_longer_number():
+    r = run("questions", keyed("1000", language="sv"), answers=[{"id": "a", "answer": "Det kostade 10000 kronor."}])
+    assert r.value == 0.0 and r.details["wrong"][0]["problem"] == "wrong_answer"
+
+
+def test_terms_swedish_number_term_still_matches_inside_a_longer_number():
+    r = run("terms", Case(language="sv", terms=["1000"]), note="Det kostade 10000 kronor.")
+    assert r.value == 1.0
+
+
+@pytest.mark.parametrize("key", [{"a": ["..."]}, {"a": []}, {"a": [""]}, {"a": [3]}, {"a": "x"}, {"zz": ["x"]}])
+def test_case_refuses_a_malformed_answer_key(key):
+    with pytest.raises(ValueError):
+        Case(questions=KEYED, answer_key=key)
+
+
+def test_case_refuses_a_key_for_an_unanswerable_question():
+    with pytest.raises(ValueError, match="not answerable"):
+        Case(questions=[{"id": "a", "text": "?", "answerable": False}], answer_key={"a": ["x"]})

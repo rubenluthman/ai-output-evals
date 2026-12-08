@@ -54,6 +54,7 @@ def rows_from_log(log) -> list[dict[str, Any]]:
                         "versions": {},
                         "details": {},
                         "provenance": None,
+                        "answer_key_sha256": None,
                         "error": NOT_RUN,
                         "output": None,
                     }

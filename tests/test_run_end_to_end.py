@@ -396,6 +396,17 @@ def test_a_run_stopped_by_an_error_still_has_a_row_per_case(tmp_path, monkeypatc
     assert "run stopped early: " in err and "boom" in err
 
 
+def test_not_run_rows_carry_a_null_answer_key_hash(tmp_path, monkeypatch):
+    async def crash(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("ai_output_evals.inspect_ext.run_program", crash)
+    _make_cases(tmp_path / "cases", n=3)
+    _, run = run_cli(tmp_path, "--parallel", "1", cases=tmp_path / "cases")
+    unrun = [r for r in run["rows"] if r["error"] == "not run: the run stopped after an error"]
+    assert unrun and all("answer_key_sha256" in r and r["answer_key_sha256"] is None for r in unrun)
+
+
 @pytest.mark.parametrize("held", [(), ("b",)], ids=["same set", "across sets"])
 def test_a_run_refuses_an_id_used_by_two_folders(tmp_path, capsys, held):
     _held_out_cases(tmp_path / "cases", ["a", "b"], held=held)

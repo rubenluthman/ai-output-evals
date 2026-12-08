@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from . import __version__
-from .scorers import SCORERS, Case, Output
-from .text import STOPWORDS, words
+from .scorers import SCORERS, Case, Output, check_answer_key
+from .text import STOPWORDS
 
 
 @dataclass
@@ -123,18 +123,10 @@ def _load_answer_key(file: Path, questions: list[dict[str, Any]]) -> dict[str, l
         raise ValueError(f"{file}: not valid JSON: {e}") from None
     if not isinstance(key, dict):
         raise ValueError(f"{file}: must be a JSON object of question id to a list of accepted answers")
-    answerable = {q.get("id"): bool(q.get("answerable")) for q in questions}
-    for qid, accepted in key.items():
-        if qid not in answerable:
-            raise ValueError(f"{file}: {qid!r} is not a question in case.json")
-        if not answerable[qid]:
-            raise ValueError(f"{file}: {qid!r} is not answerable, so it cannot have an accepted answer")
-        if (
-            not isinstance(accepted, list)
-            or not accepted
-            or not all(isinstance(a, str) and words(a) for a in accepted)
-        ):
-            raise ValueError(f"{file}: {qid!r} must be a non-empty list of texts with at least one word each")
+    try:
+        check_answer_key(key, questions)
+    except ValueError as e:
+        raise ValueError(f"{file}: {e}") from None
     return key
 
 

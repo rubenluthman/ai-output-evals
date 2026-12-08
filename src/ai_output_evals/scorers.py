@@ -47,6 +47,29 @@ class Case:
         for term in self.terms:
             if not isinstance(term, str) or not words(term):
                 raise ValueError(f"every term must be text with at least one word; got {term!r}")
+        if self.answer_key is not None:
+            check_answer_key(self.answer_key, self.questions)
+
+
+def check_answer_key(key: Any, questions: list[dict[str, Any]]) -> None:
+    """Raise ValueError unless ``key`` maps ids of answerable questions to non-empty lists of texts with words.
+
+    A text with no words matches the empty window, so every non-empty answer would count as right.
+    """
+    if not isinstance(key, dict):
+        raise ValueError("an answer key must be an object of question id to a list of accepted answers")
+    answerable = {q.get("id"): bool(q.get("answerable")) for q in questions}
+    for qid, accepted in key.items():
+        if qid not in answerable:
+            raise ValueError(f"{qid!r} is not a question in case.json")
+        if not answerable[qid]:
+            raise ValueError(f"{qid!r} is not answerable, so it cannot have an accepted answer")
+        if (
+            not isinstance(accepted, list)
+            or not accepted
+            or not all(isinstance(a, str) and words(a) for a in accepted)
+        ):
+            raise ValueError(f"{qid!r} must be a non-empty list of texts with at least one word each")
 
 
 @dataclass
@@ -121,15 +144,18 @@ def _windows(tokens: list[str], n: int) -> list[list[str]]:
     return [tokens[i : i + n] for i in range(len(tokens) - n + 1)]
 
 
-def _contains_phrase(out_tokens: list[str], phrase_tokens: list[str], language: str) -> bool:
+def _contains_phrase(out_tokens: list[str], phrase_tokens: list[str], language: str, letters_only: bool = False) -> bool:
     """True when the phrase's words are a run of consecutive output words (both lower-cased).
 
-    A Swedish one-word phrase of four or more letters also matches inside a longer output word.
+    A Swedish one-word phrase of four or more characters also matches inside a longer output word;
+    with ``letters_only`` the phrase must be all letters (``questions``: key 1000 is not found in 10000).
     Shared by ``terms`` and ``questions``.
     """
     if any(w == phrase_tokens for w in _windows(out_tokens, len(phrase_tokens))):
         return True
     if language == "sv" and len(phrase_tokens) == 1 and len(phrase_tokens[0]) >= 4:
+        if letters_only and not phrase_tokens[0].isalpha():
+            return False
         return any(phrase_tokens[0] in tok for tok in out_tokens)
     return False
 
@@ -252,7 +278,7 @@ def _questions(case: Case, out: Output):
     ok, checked, unchecked, wrong = 0, 0, [], []
     for q in case.questions:
         a = by_id.get(q["id"], {})
-        text = str(a.get("answer", ""))
+        text = "" if a.get("answer") is None else str(a["answer"])
         answered = bool(text.strip()) and not a.get("open", False)
         if not q["answerable"]:
             if answered:
@@ -265,7 +291,8 @@ def _questions(case: Case, out: Output):
                 wrong.append({"id": q["id"], "problem": "missed_answer"})
                 continue
             out_tokens = [w.lower() for w in words(text)]
-            if any(_contains_phrase(out_tokens, [w.lower() for w in words(k)], case.language) for k in key[q["id"]]):
+            if any(_contains_phrase(out_tokens, [w.lower() for w in words(k)], case.language, letters_only=True)
+                for k in key[q["id"]]):
                 ok += 1
             else:
                 wrong.append(

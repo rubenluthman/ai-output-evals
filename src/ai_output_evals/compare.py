@@ -3,7 +3,8 @@
 A run file (``ai-output-evals run`` writes it) holds one row per case, condition and repeat. A baseline summarises a
 run as a mean and spread per condition, case and score. ``compare`` flags a case as worse only when the
 change exceeds both the tolerance and twice the larger spread seen in either run, so repeat noise is not
-reported as change. Scores whose versions differ are never compared.
+reported as change. Scores whose versions differ are never compared, and neither are everyday cases with
+held-out cases (ADR-0005).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .runner import set_name
 from .scorers import SCORERS
 
 RUN_SCHEMA = "ai-output-evals-run-1"
@@ -72,6 +74,7 @@ def make_baseline(run: dict[str, Any], outputs: dict[str, str] | None = None) ->
     base: dict[str, Any] = {
         "schema": BASELINE_SCHEMA,
         "scorer_versions": versions,
+        "held_out": bool(run.get("held_out")),
         "higher_is_better": {n: SCORERS[n].higher_is_better for n in versions if n in SCORERS},
         "entries": entries,
     }
@@ -89,7 +92,7 @@ class Change:
     run: float
     delta: float
     band: float
-    status: str  # worse | better | same | missing | new
+    status: str  # worse | better | same | missing | moved | new
     prompt_changed: bool = False  # the program's prompt hash differs from the baseline's (worse or better only)
 
 
@@ -97,6 +100,7 @@ class Change:
 class Report:
     changes: list[Change]
     errors: list[dict[str, Any]] = field(default_factory=list)
+    held_out: bool = False
 
     @property
     def worse(self) -> list[Change]:
@@ -112,7 +116,9 @@ class Report:
             if c.status == "same":
                 continue
             what = f"{c.condition or '-'} / {c.case} / {c.score}"
-            if c.status in ("missing", "new"):
+            if c.status == "moved":
+                lines.append(f"{c.status.upper():8} {what}: in the other set now")
+            elif c.status in ("missing", "new"):
                 lines.append(f"{c.status.upper():8} {what}")
             else:
                 mark = "; prompt changed since the baseline" if c.prompt_changed else ""
@@ -124,9 +130,15 @@ class Report:
         same = sum(c.status == "same" for c in self.changes)
         moved = sum(c.prompt_changed for c in self.changes)
         extra = f", {moved} moved with a changed prompt" if moved else ""
-        lines.append(f"{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages){extra}")
+        gone = sum(c.status == "moved" for c in self.changes)
+        if gone:
+            extra += f", {gone} moved to the other set"
+        prefix = "held-out cases: " if self.held_out else ""
+        lines.append(f"{prefix}{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages){extra}")
         if moved:
             lines.append("rebuild the baseline if the prompt change was intended")
+        if gone:
+            lines.append("rebuild the baseline to drop cases that moved to the other set")
         return "\n".join(lines)
 
 
@@ -136,6 +148,12 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
     # inf would hide every change and nan would flag identical runs as worse.
     if not (math.isfinite(tolerance) and tolerance >= 0):
         raise CompareError(f"tolerance must be a finite number of zero or more; got {tolerance!r}")
+    held_out, base_held_out = bool(run.get("held_out")), bool(baseline.get("held_out"))
+    if held_out != base_held_out:
+        raise CompareError(
+            f"the run holds the {set_name(held_out)} cases but the baseline holds the {set_name(base_held_out)} "
+            f"cases; compare it with a baseline of {set_name(held_out)} cases"
+        )
     for name, version in baseline["scorer_versions"].items():
         if run["scorer_versions"].get(name) != version:
             raise CompareError(
@@ -145,6 +163,8 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
     now = summarise(run["rows"])
     now_hashes = prompt_hashes(run["rows"])
     hib = baseline["higher_is_better"]
+    # A case with rows in this run did run, so a score it lacks is missing, whatever left_out says.
+    moved = set(run.get("left_out") or []) - {r["case"] for r in run["rows"]}
     changes: list[Change] = []
     seen = set()
     for e in baseline["entries"]:
@@ -152,7 +172,8 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
         seen.add(key)
         cur = now.get(key)
         if cur is None:
-            changes.append(Change(*key, e["mean"], float("nan"), float("nan"), 0.0, "missing"))
+            status = "moved" if e["case"] in moved else "missing"
+            changes.append(Change(*key, e["mean"], float("nan"), float("nan"), 0.0, status))
             continue
         delta = cur["mean"] - e["mean"]
         band = max(tolerance, 2 * max(e["sd"], cur["sd"]))
@@ -167,7 +188,7 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
         changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status, changed))
     for key in sorted(set(now) - seen):
         changes.append(Change(*key, float("nan"), now[key]["mean"], float("nan"), 0.0, "new"))
-    return Report(changes, error_rows(run["rows"]))
+    return Report(changes, error_rows(run["rows"]), held_out)
 
 
 def load_json(path: str | Path) -> dict[str, Any]:

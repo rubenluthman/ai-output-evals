@@ -33,5 +33,5 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 | Case folder | Case authors | `case.json` plus files, see README |
 | `output.json` | Program authors | `note`, `answers`, `transcript`, `meta`, see README |
 | `run.json` | Analysts | schema `ai-output-evals-run-1`; rows carry `output` (optional, absent in files from before 0.4.2); optional `held_out` (the set the run holds, absent means everyday) and `left_out` (case ids in the other set, absent means none) |
-| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; optional `outputs` holds the name and SHA-256 of the kept outputs file |
-| Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance. Opt-in, see ADR-0002 |
+| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; optional `outputs` holds the name and SHA-256 of the kept outputs file; optional `held_out`, copied from the run (absent means everyday) |
+| Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance; optional `held_out`, copied from the run (absent means everyday). Opt-in, see ADR-0002 |

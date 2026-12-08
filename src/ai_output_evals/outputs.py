@@ -48,7 +48,12 @@ def make_outputs(run: dict[str, Any]) -> dict[str, Any]:
     if not entries:
         raise CompareError("the run has no outputs to keep")
     entries.sort(key=lambda e: (e["condition"], e["case"], e["repeat"] or 0))
-    return {"schema": OUTPUTS_SCHEMA, "ai_output_evals_version": __version__, "entries": entries}
+    return {
+        "schema": OUTPUTS_SCHEMA,
+        "ai_output_evals_version": __version__,
+        "held_out": bool(run.get("held_out")),
+        "entries": entries,
+    }
 
 
 def dump(data: dict[str, Any]) -> bytes:
@@ -69,8 +74,12 @@ def load_outputs(path: str | Path) -> tuple[dict[str, Any], str]:
 
 def rescore(
     outputs: dict[str, Any], digest: str, cases: str | Path, baseline: dict[str, Any] | None = None
-) -> list[dict[str, Any]]:
-    """Score every kept output with this release's scorers; return run rows."""
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Score every kept output with this release's scorers.
+
+    Returns the run rows, and the ids of the cases left out because they have moved to the other set
+    since the outputs were kept (ADR-0005).
+    """
     if baseline is not None:
         kept = baseline.get("outputs")
         if not isinstance(kept, dict) or not kept.get("sha256"):
@@ -82,11 +91,17 @@ def rescore(
             )
     folders: dict[str, CaseFolder] = {f.id: f for f in find_cases(cases)}
     rows = []
+    moved: set[str] = set()
+    held_out = bool(outputs.get("held_out"))
     for e in outputs["entries"]:
         label = f"{e['case']} repeat {e.get('repeat')}"
         folder = folders.get(e["case"])
         if folder is None:
             raise CompareError(f"{label}: no case {e['case']!r} under {cases}")
+        # Moving a case edits its case.json, so this comes before the check of its hash.
+        if folder.held_out != held_out:
+            moved.add(e["case"])
+            continue
         want = (e.get("provenance") or {}).get("input_sha256")
         if not isinstance(want, dict):
             raise CompareError(f"{label}: no input_sha256 in the provenance, so the case cannot be checked")
@@ -113,4 +128,4 @@ def rescore(
                 "rescored_with": __version__,
             }
         )
-    return rows
+    return rows, sorted(moved)

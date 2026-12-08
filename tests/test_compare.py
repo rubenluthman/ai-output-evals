@@ -184,3 +184,63 @@ def test_repeats_with_two_hashes_form_one_set():
     assert not any(c.prompt_changed for c in same.changes)
     diff = compare(run([hrow("a", 1, 0.5, "p1"), hrow("a", 2, 0.5, "p3")]), base)
     assert any(c.prompt_changed for c in diff.changes)
+
+
+def held(data, value=True, **extra):
+    return {**data, "held_out": value, **extra}
+
+
+def test_baseline_copies_the_set_and_a_run_without_one_is_everyday():
+    assert make_baseline(held(BASE_RUN))["held_out"] is True
+    assert make_baseline(BASE_RUN)["held_out"] is False
+
+
+def test_files_from_before_the_field_still_compare():
+    base = make_baseline(BASE_RUN)
+    del base["held_out"]
+    assert "held_out" not in BASE_RUN and "left_out" not in BASE_RUN
+    r = compare(BASE_RUN, base)
+    assert r.ok and r.text().startswith("0 worse")
+    assert compare(held(BASE_RUN, False, left_out=[]), base).ok
+
+
+@pytest.mark.parametrize("run_set, base_set, run_name, base_name", [
+    (False, True, "everyday", "held-out"),
+    (True, False, "held-out", "everyday"),
+])
+def test_different_sets_are_refused(run_set, base_set, run_name, base_name):
+    message = (f"the run holds the {run_name} cases but the baseline holds the {base_name} cases; "
+               f"compare it with a baseline of {run_name} cases")
+    with pytest.raises(CompareError, match=message):
+        compare(held(BASE_RUN, run_set), make_baseline(held(BASE_RUN, base_set)))
+
+
+ONLY_A = [row("a", 1, 0.9, 1.0), row("a", 2, 0.9, 1.0)]
+
+
+def test_a_case_that_moved_to_the_other_set_does_not_fail():
+    r = compare(held(run(ONLY_A), False, left_out=["b"]), make_baseline(BASE_RUN))
+    assert statuses(r)[("b", "grounding")] == "moved" and statuses(r)[("b", "unsupported")] == "moved"
+    assert r.ok and not r.worse
+    text = r.text()
+    assert "MOVED    - / b / grounding: in the other set now\n" in text
+    assert "0 worse" in text and ", 2 moved to the other set\n" in text
+    assert text.endswith("rebuild the baseline to drop cases that moved to the other set")
+
+
+def test_a_missing_case_that_was_not_left_out_still_fails():
+    r = compare(held(run(ONLY_A), False, left_out=["z"]), make_baseline(BASE_RUN))
+    assert statuses(r)[("b", "grounding")] == "missing" and not r.ok
+    assert "MISSING" in r.text() and "other set" not in r.text()
+
+
+def test_a_case_that_ran_is_never_called_moved():
+    now = run([row("a", 1, 0.9, 1.0), row("b", 1, 1.0, 0.0)])
+    del now["rows"][1]["scores"]["grounding"]
+    r = compare(held(now, False, left_out=["b"]), make_baseline(BASE_RUN))
+    assert statuses(r)[("b", "grounding")] == "missing" and not r.ok
+
+
+def test_a_held_out_summary_says_so():
+    r = compare(held(BASE_RUN), make_baseline(held(BASE_RUN)))
+    assert r.text().startswith("held-out cases: 0 worse")

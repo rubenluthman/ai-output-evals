@@ -10,6 +10,7 @@ import pytest
 from ai_output_evals import __version__, cli
 from ai_output_evals.compare import compare, make_baseline
 from ai_output_evals.export import write_run
+from ai_output_evals.outputs import make_outputs
 from ai_output_evals.replay import build_output
 from ai_output_evals.runner import find_cases, provenance
 from ai_output_evals.scorers import Output, score_all
@@ -131,3 +132,70 @@ def test_inspect_run_rows_carry_the_output(tmp_path):
     rows = json.loads(out.read_text())["rows"]
     assert all(set(r["output"]) == {"note", "answers", "transcript"} for r in rows)
     assert cli.main(["baseline", str(out), "-o", str(tmp_path / "b.json"), "--keep-outputs", str(tmp_path / "o.json")]) == 0
+
+
+def copy_examples(root, **sets):
+    """The examples with ``held_out: true`` written into the cases named in ``held``."""
+    cases = root / "bergman"
+    shutil.copytree(EXAMPLES, cases)
+    for name in sets.get("held", []):
+        f = cases / name / "case.json"
+        data = json.loads(f.read_text(encoding="utf-8"))
+        f.write_text(json.dumps({**data, "held_out": True}), encoding="utf-8")
+    return cases
+
+
+def test_outputs_and_baseline_copy_the_set(tmp_path):
+    for held_out in (False, True):
+        d = tmp_path / str(held_out)
+        d.mkdir()
+        write_run(original_rows(EXAMPLES), d / "run.json", held_out=held_out)
+        assert cli.main(["baseline", str(d / "run.json"), "-o", str(d / "b.json"), "--keep-outputs", str(d / "o.json")]) == 0
+        assert json.loads((d / "o.json").read_text())["held_out"] is held_out
+        assert json.loads((d / "b.json").read_text())["held_out"] is held_out
+    old = json.loads((tmp_path / "False" / "run.json").read_text())
+    del old["held_out"]
+    assert make_outputs(old)["held_out"] is False
+
+
+def test_rescore_leaves_out_a_case_that_moved_to_the_other_set(kept, tmp_path_factory, capsys):
+    tmp, run = kept
+    cases = copy_examples(tmp_path_factory.mktemp("cases"), held=["persona-en"])
+    capsys.readouterr()
+    assert cli.main(["rescore", str(tmp / "outputs.json"), "--cases", str(cases), "--out", str(tmp / "again.json")]) == 0
+    got = capsys.readouterr()
+    assert got.err == "warning: persona-en is in the held-out set now; its kept outputs are left out\n"
+    assert got.out.startswith("10 rows rescored")
+    again = json.loads((tmp / "again.json").read_text())
+    assert again["held_out"] is False and again["left_out"] == ["persona-en"]
+    key = lambda r: (r["condition"], r["case"], r["repeat"])
+    assert [(key(r), r["scores"]) for r in again["rows"]] == [
+        (key(r), r["scores"]) for r in run["rows"] if r["case"] != "persona-en"
+    ]
+    report = compare(again, json.loads((tmp / "baseline.json").read_text()))
+    assert report.ok and {c.case for c in report.changes if c.status == "moved"} == {"persona-en"}
+
+
+def test_rescore_of_a_held_out_file_keeps_its_set(tmp_path, capsys):
+    cases = copy_examples(tmp_path, held=["persona-en", "persona-sv"])
+    rows = [r for r in original_rows(cases) if r["case"].startswith("persona")]
+    write_run(rows, tmp_path / "run.json", held_out=True)
+    assert cli.main(["baseline", str(tmp_path / "run.json"), "-o", str(tmp_path / "b.json"), "--keep-outputs", str(tmp_path / "o.json")]) == 0
+    # persona-sv moves back to the everyday set
+    shutil.copy(EXAMPLES / "persona-sv" / "case.json", cases / "persona-sv" / "case.json")
+    capsys.readouterr()
+    assert cli.main(["rescore", str(tmp_path / "o.json"), "--cases", str(cases), "--out", str(tmp_path / "again.json")]) == 0
+    assert "persona-sv is in the everyday set now" in capsys.readouterr().err
+    again = json.loads((tmp_path / "again.json").read_text())
+    assert again["held_out"] is True and again["left_out"] == ["persona-sv"]
+    assert {r["case"] for r in again["rows"]} == {"persona-en"}
+
+
+def test_rescore_still_refuses_a_changed_case_in_its_set(kept, tmp_path_factory, capsys):
+    tmp, _ = kept
+    cases = copy_examples(tmp_path_factory.mktemp("cases"), held=["persona-en"])
+    f = cases / "persona-sv" / "case.json"
+    f.write_text(f.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    assert cli.main(["rescore", str(tmp / "outputs.json"), "--cases", str(cases), "--out", str(tmp / "x.json")]) == 2
+    assert "persona-sv repeat 1: the case changed" in capsys.readouterr().err
+    assert not (tmp / "x.json").exists()

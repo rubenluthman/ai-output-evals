@@ -11,7 +11,7 @@ from . import __version__, guard
 from . import outputs as kept
 from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
-from .runner import case_paths, find_cases, load_case
+from .runner import case_paths, load_case, set_name
 from .scorers import Output, round6, score_all
 
 
@@ -122,13 +122,16 @@ def _cmd_rescore(a: argparse.Namespace) -> int:
     try:
         data, digest = kept.load_outputs(a.outputs)
         base = load_json(a.baseline) if a.baseline else None
-        rows = kept.rescore(data, digest, a.cases, base)
+        rows, left_out = kept.rescore(data, digest, a.cases, base)
     except (CompareError, ValueError, TypeError, AttributeError, OSError) as e:
         print(f"cannot rescore: {e}", file=sys.stderr)
         return 2
     from .export import write_run
 
-    write_run(rows, a.out)
+    held_out = bool(data.get("held_out"))
+    for case in left_out:
+        print(f"warning: {case} is in the {set_name(not held_out)} set now; its kept outputs are left out", file=sys.stderr)
+    write_run(rows, a.out, held_out, left_out)
     print(f"{len(rows)} rows rescored and written to {a.out}")
     return 0
 

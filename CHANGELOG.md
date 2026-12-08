@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.5] - Unreleased
+## [0.4.5] - 2026-12-09
 
 - `questions` is version 2: a case may hold an `answer_key.json` of accepted answers, and an answerable question counts only when its answer contains one (`wrong_answer` otherwise). A question without a key scores as before and is listed as `unchecked`. The key is outside the case hash, so `rescore` applies a corrected key to kept outputs. A consumer is held at its next roll-out until it rescores.
 - `compare` marks a worse or better score `case changed since the baseline` when the case files or the answer key differ from the baseline's, as it does for a changed prompt; the exit code is unchanged. Run rows gain `answer_key_sha256` and baseline entries `case_hashes`.

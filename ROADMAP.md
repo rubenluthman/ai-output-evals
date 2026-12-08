@@ -2,6 +2,8 @@
 
 ## Active
 
+- Held-out cases: an optional `case.json` field marks a case as held out, and `run` and `compare` keep those cases apart from the rest, so a program tuned against the everyday cases is checked before a release on cases it was never tuned against. An added optional field keeps the schema names (ADR-0003).
+
 ## Icebox
 
 - Scorers for term selection (precision and recall) and for the stability of a term list across repeats.

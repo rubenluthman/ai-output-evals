@@ -258,3 +258,33 @@ def test_rescore_applies_a_key_added_after_the_outputs_were_kept(kept, tmp_path_
     by = {(r["case"], r["repeat"]): r for r in again["rows"]}
     assert by[("persona-en", 1)]["scores"]["questions"] == 0.5
     assert by[("persona-sv", 1)]["scores"]["questions"] == 1.0
+
+
+def test_rescored_rows_carry_the_answer_key_hash(kept, tmp_path_factory):
+    import hashlib
+
+    tmp, _ = kept
+    code = cli.main(["rescore", str(tmp / "outputs.json"), "--cases", str(EXAMPLES), "--out", str(tmp / "k.json")])
+    assert code == 0
+    rows = json.loads((tmp / "k.json").read_text())["rows"]
+    want = hashlib.sha256((EXAMPLES / "persona-en" / "answer_key.json").read_bytes()).hexdigest()
+    assert all(len(r["answer_key_sha256"]) == 64 for r in rows)
+    assert {r["answer_key_sha256"] for r in rows if r["case"] == "persona-en"} == {want}
+    bare = tmp_path_factory.mktemp("c") / "x"
+    shutil.copytree(EXAMPLES, bare)
+    for k in bare.rglob("answer_key.json"):
+        k.unlink()
+    write_run(original_rows(bare), tmp / "r2.json")
+    cli.main(["baseline", str(tmp / "r2.json"), "-o", str(tmp / "b2.json"), "--keep-outputs", str(tmp / "o2.json")])
+    cli.main(["rescore", str(tmp / "o2.json"), "--cases", str(bare), "--out", str(tmp / "k2.json")])
+    assert all(r["answer_key_sha256"] is None for r in json.loads((tmp / "k2.json").read_text())["rows"])
+
+
+def test_inspect_run_rows_carry_the_answer_key_hash(tmp_path):
+    pytest.importorskip("inspect_ai")
+    out = tmp_path / "run.json"
+    code = cli.main(["run", str(EXAMPLES), "--cmd", f"{sys.executable} -m ai_output_evals.replay {{case}} {{out}}",
+                     "--out", str(out), "--log-dir", str(tmp_path / "logs")])
+    assert code == 0
+    rows = json.loads(out.read_text())["rows"]
+    assert all(len(r["answer_key_sha256"]) == 64 for r in rows)

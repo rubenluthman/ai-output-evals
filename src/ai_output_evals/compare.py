@@ -9,6 +9,7 @@ held-out cases (ADR-0005).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import statistics
@@ -61,13 +62,51 @@ def prompt_hashes(rows: list[dict[str, Any]]) -> dict[tuple[str, str], list[str]
     return {k: sorted(v) for k, v in groups.items()}
 
 
+def case_fingerprint(row: dict[str, Any]) -> str | None:
+    """SHA-256 of the case files' hashes and the answer key's hash together (ADR-0006).
+
+    None when the row has no ``input_sha256`` to start from. A row from before ``answer_key_sha256``
+    counts as having no key.
+    """
+    inputs = (row.get("provenance") or {}).get("input_sha256")
+    if not isinstance(inputs, dict):
+        return None
+    canon = json.dumps(
+        {"input_sha256": inputs, "answer_key_sha256": row.get("answer_key_sha256")},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def case_hashes(rows: list[dict[str, Any]]) -> dict[tuple[str, str], list[str]]:
+    """Distinct case fingerprints per (condition, case), from rows without an error. Sorted."""
+    groups: dict[tuple[str, str], set[str]] = {}
+    for r in rows:
+        if r.get("error"):
+            continue
+        h = case_fingerprint(r)
+        groups.setdefault((r.get("condition", ""), r["case"]), set())
+        if h is not None:
+            groups[(r.get("condition", ""), r["case"])].add(h)
+    return {k: sorted(v) for k, v in groups.items()}
+
+
 def make_baseline(run: dict[str, Any], outputs: dict[str, str] | None = None) -> dict[str, Any]:
     """``outputs`` is {"file": name, "sha256": hash} of the kept outputs file, when there is one."""
     if run.get("schema") != RUN_SCHEMA:
         raise CompareError("not an ai-output-evals run file")
     hashes = prompt_hashes(run["rows"])
+    cases = case_hashes(run["rows"])
     entries = [
-        {"condition": c, "case": case, "score": s, **stats, "prompt_hashes": hashes.get((c, case), [])}
+        {
+            "condition": c,
+            "case": case,
+            "score": s,
+            **stats,
+            "prompt_hashes": hashes.get((c, case), []),
+            "case_hashes": cases.get((c, case), []),
+        }
         for (c, case, s), stats in sorted(summarise(run["rows"]).items())
     ]
     if not entries:
@@ -97,6 +136,7 @@ class Change:
     band: float
     status: str  # worse | better | same | missing | moved | new
     prompt_changed: bool = False  # the program's prompt hash differs from the baseline's (worse or better only)
+    case_changed: bool = False  # the case files or answer key differ from the baseline's (worse or better only)
 
 
 @dataclass
@@ -125,6 +165,7 @@ class Report:
                 lines.append(f"{c.status.upper():8} {what}")
             else:
                 mark = "; prompt changed since the baseline" if c.prompt_changed else ""
+                mark += "; case changed since the baseline" if c.case_changed else ""
                 lines.append(
                     f"{c.status.upper():8} {what}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}, noise band {c.band:.4g}{mark})"
                 )
@@ -133,6 +174,9 @@ class Report:
         same = sum(c.status == "same" for c in self.changes)
         moved = sum(c.prompt_changed for c in self.changes)
         extra = f", {moved} moved with a changed prompt" if moved else ""
+        case_moved = sum(c.case_changed for c in self.changes)
+        if case_moved:
+            extra += f", {case_moved} moved with a changed case"
         gone = sum(c.status == "moved" for c in self.changes)
         if gone:
             extra += f", {gone} moved to the other set"
@@ -140,6 +184,8 @@ class Report:
         lines.append(f"{prefix}{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages){extra}")
         if moved:
             lines.append("rebuild the baseline if the prompt change was intended")
+        if case_moved:
+            lines.append("rebuild the baseline, or rescore the kept outputs, if the case change was intended")
         if gone:
             lines.append("rebuild the baseline to drop cases that moved to the other set")
         return "\n".join(lines)
@@ -165,6 +211,7 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
             )
     now = summarise(run["rows"])
     now_hashes = prompt_hashes(run["rows"])
+    now_cases = case_hashes(run["rows"])
     hib = baseline["higher_is_better"]
     # A case with rows in this run did run, so a score it lacks is missing, whatever left_out says.
     moved = set(run.get("left_out") or []) - {r["case"] for r in run["rows"]}
@@ -188,7 +235,9 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
             status = "worse"
         old_h, new_h = e.get("prompt_hashes") or [], now_hashes.get(key[:2], [])
         changed = status in ("worse", "better") and bool(old_h) and bool(new_h) and old_h != new_h
-        changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status, changed))
+        old_c, new_c = e.get("case_hashes") or [], now_cases.get(key[:2], [])
+        case_changed = status in ("worse", "better") and bool(old_c) and bool(new_c) and old_c != new_c
+        changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status, changed, case_changed))
     for key in sorted(set(now) - seen):
         changes.append(Change(*key, float("nan"), now[key]["mean"], float("nan"), 0.0, "new"))
     return Report(changes, error_rows(run["rows"]), held_out)

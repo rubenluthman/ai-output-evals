@@ -36,6 +36,7 @@ def rows_from_log(log) -> list[dict[str, Any]]:
                 "versions": meta.get("versions", {}),
                 "details": meta.get("details", {}),
                 "provenance": meta.get("provenance"),
+                "answer_key_sha256": meta.get("answer_key_sha256"),
                 "error": meta.get("error") or (s.error.message if s.error else None),
                 "output": (s.metadata or {}).get("output"),
             }

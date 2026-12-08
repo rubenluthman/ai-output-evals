@@ -147,6 +147,8 @@ The run file also says which set it holds (`held_out`) and lists the ids of the 
 
 `ai-output-evals baseline` also keeps each case's program `prompt_hash` values (`prompt_hashes`, empty when the program reports none). When `compare` finds a worse or better score whose prompt hashes differ from the baseline's, it keeps the status, so a worse score still exits 1, and ends the line with `prompt changed since the baseline`. The summary then counts those scores and says to rebuild the baseline if the prompt change was intended. A baseline without hashes, or a program that reports none, gives no mark.
 
+A changed case gets the same treatment. Each run row carries `answer_key_sha256` (null without an answer key), and `baseline` keeps a fingerprint of each case's file hashes and key hash (`case_hashes`). When `compare` finds a worse or better score whose fingerprint differs from the baseline's, it keeps the status and ends the line with `case changed since the baseline`; the summary counts those scores and says to rebuild the baseline, or rescore the kept outputs, if the case change was intended. A baseline without `case_hashes` gives no mark. The reason is in [docs/adr/0006-answer-key-and-case-hashes.md](docs/adr/0006-answer-key-and-case-hashes.md).
+
 Use `--parallel N` to run at most N programs at once, repeats included. `--parallel 1` runs them strictly one after another, which a program that loads a large local model needs. N must be 1 or more. Without the option, Inspect decides how many run at once. A paid run always goes one at a time, so `--paid` with `--parallel` above 1 is refused.
 
 ## Comparing over time

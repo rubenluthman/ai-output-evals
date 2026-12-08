@@ -91,6 +91,7 @@ def output_evals():
                 "versions": {n: r.version for n, r in results.items()},
                 "details": {n: r.details for n, r in results.items()},
                 "provenance": state.metadata["provenance"],
+                "answer_key_sha256": folder.case.answer_key_sha256,
             },
         )
 

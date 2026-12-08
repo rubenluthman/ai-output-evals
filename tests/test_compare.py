@@ -294,3 +294,71 @@ def test_a_run_with_no_scored_row_makes_no_baseline():
     for rows in ([failed], []):
         with pytest.raises(CompareError, match="no row"):
             make_baseline(run(rows))
+
+
+def crow(case, repeat, grounding, inputs=None, key="absent"):
+    r = row(case, repeat, grounding, 0.0)
+    r["provenance"] = {"input_sha256": inputs if inputs is not None else {"case.json": "c1"}}
+    if key != "absent":
+        r["answer_key_sha256"] = key
+    return r
+
+
+def cbase(**kw):
+    return make_baseline(run([crow("a", 1, 0.9, **kw), crow("a", 2, 0.9, **kw)]))
+
+
+def test_baseline_stores_sorted_distinct_case_hashes_and_skips_errors():
+    bad = crow("a", 3, 0.9, {"case.json": "zzz"})
+    bad["error"] = "boom"
+    base = make_baseline(run([crow("a", 1, 0.9, key="k2"), crow("a", 2, 0.9, key="k1"), bad, row("b", 1, 1.0, 0.0)]))
+    by = {(e["case"], e["score"]): e for e in base["entries"]}
+    assert len(by[("a", "grounding")]["case_hashes"]) == 2
+    assert by[("a", "grounding")]["case_hashes"] == sorted(by[("a", "grounding")]["case_hashes"])
+    assert by[("b", "grounding")]["case_hashes"] == []
+
+
+def test_fingerprint_is_stable_across_repeats_of_one_case():
+    base = make_baseline(run([crow("a", 1, 0.9, {"x": "1", "y": "2"}), crow("a", 2, 0.9, {"y": "2", "x": "1"})]))
+    assert len(base["entries"][0]["case_hashes"]) == 1
+
+
+def test_worse_with_changed_key_is_marked_and_still_fails():
+    r = compare(run([crow("a", 1, 0.5, key="k"), crow("a", 2, 0.5, key="k")]), cbase())
+    c = next(c for c in r.changes if c.score == "grounding")
+    assert c.status == "worse" and c.case_changed and not r.ok
+    assert "case changed since the baseline)" in r.text()
+    assert "1 moved with a changed case" in r.text() and "rescore the kept outputs" in r.text()
+
+
+def test_better_with_changed_case_files_is_marked():
+    r = compare(run([crow("a", 1, 1.0, {"case.json": "c2"}), crow("a", 2, 1.0, {"case.json": "c2"})]), cbase())
+    c = next(c for c in r.changes if c.score == "grounding")
+    assert c.status == "better" and c.case_changed and r.ok
+
+
+def test_same_case_is_not_marked():
+    r = compare(run([crow("a", 1, 0.5), crow("a", 2, 0.5)]), cbase())
+    assert not any(c.case_changed for c in r.changes)
+    assert "changed case" not in r.text() and "rescore the kept outputs" not in r.text()
+
+
+def test_baseline_without_case_hashes_marks_nothing():
+    base = cbase()
+    for e in base["entries"]:
+        del e["case_hashes"]
+    r = compare(run([crow("a", 1, 0.5, key="k"), crow("a", 2, 0.5, key="k")]), base)
+    assert statuses(r)[("a", "grounding")] == "worse" and not any(c.case_changed for c in r.changes)
+
+
+def test_row_without_the_key_field_fingerprints_from_input_sha256():
+    old = cbase()
+    same = compare(run([crow("a", 1, 0.5, key=None), crow("a", 2, 0.5, key=None)]), old)
+    assert not any(c.case_changed for c in same.changes)
+    diff = compare(run([crow("a", 1, 0.5, {"case.json": "c9"}), crow("a", 2, 0.5, {"case.json": "c9"})]), old)
+    assert any(c.case_changed for c in diff.changes)
+
+
+def test_run_without_provenance_is_not_marked():
+    r = compare(run([row("a", 1, 0.5, 0.0), row("a", 2, 0.5, 0.0)]), cbase())
+    assert not any(c.case_changed for c in r.changes)

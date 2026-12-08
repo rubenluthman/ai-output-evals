@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.3] - Unreleased
+## [0.4.3] - 2026-12-08
 
 - Held-out cases: a `case.json` with `"held_out": true` is left out of `run` and the `inspect` task unless you ask with `--held-out` (`-T held_out=true`), which runs only those cases. `check` marks them.
 - Run, baseline and outputs files record their set. `compare` refuses to mix the sets and reports a case that moved to the other set as `MOVED`, not `MISSING`; `rescore` leaves such a case's kept outputs out with a warning.

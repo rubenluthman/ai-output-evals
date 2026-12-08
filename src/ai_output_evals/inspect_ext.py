@@ -16,7 +16,7 @@ from inspect_ai.solver import Generate, TaskState, solver
 from inspect_ai.util import subprocess
 
 from . import guard
-from .runner import build_argv, collect_output, find_cases, load_case, provenance
+from .runner import build_argv, collect_output, load_case, provenance, select_cases
 from .scorers import SCORERS, Output, score_all
 import tempfile
 
@@ -95,10 +95,9 @@ def eval_cases(
     est_output_tokens: int = 4000,
     timeout: int = 300,
     epochs: int = 1,
+    held_out: bool = False,
 ) -> Task:
-    folders = find_cases(cases)
-    if not folders:
-        raise ValueError(f"no case.json found under {cases}")
+    folders, left_out = select_cases(cases, held_out)
     plan = None
     kind = guard.get_provider(provider).kind
     if kind != "paid" and max_cost:
@@ -125,5 +124,9 @@ def eval_cases(
         solver=run_command(cmd, env, ledger, provider, timeout),
         scorer=output_evals(),
         epochs=epochs,
-        metadata={"ai_output_evals_condition": condition},
+        metadata={
+            "ai_output_evals_condition": condition,
+            "ai_output_evals_held_out": held_out,
+            "ai_output_evals_left_out": left_out,
+        },
     )

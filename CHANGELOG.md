@@ -2,6 +2,8 @@
 
 ## [0.4.3] - Unreleased
 
+- Held-out cases: a `case.json` with `"held_out": true` is left out of `run` and the `inspect` task unless you ask with `--held-out` (`-T held_out=true`), which runs only those cases. `check` marks them.
+
 ## [0.4.2] - 2026-11-28
 
 - Run rows carry the program's `output`. `baseline --keep-outputs FILE` writes the outputs to their own file and records its hash; the new `rescore` command scores them again with the installed scorers in seconds, with no program and no key, so scores before and after a scorer change stay comparable.

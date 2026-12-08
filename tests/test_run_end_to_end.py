@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -293,3 +294,72 @@ def test_fixed_lines_that_is_not_a_list_is_refused_naming_the_file(tmp_path):
     for bad in ("Summary", {"a": 1}, 3, ["ok", 4]):
         with pytest.raises(ValueError, match=r"c/case\.json.*fixed_lines"):
             _case_with(tmp_path, {"fixed_lines": bad})
+
+
+def _held_out_cases(root, ids, held=()):
+    """Copies of one bundled example, with new ids; those in ``held`` are marked held out."""
+    for i in ids:
+        shutil.copytree(EXAMPLES / "persona-en", root / i)
+        data = json.loads((root / i / "case.json").read_text(encoding="utf-8"))
+        data["id"] = i
+        if i in held:
+            data["held_out"] = True
+        (root / i / "case.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_run_leaves_held_out_cases_out(tmp_path, capsys):
+    _held_out_cases(tmp_path / "cases", ["b", "a", "z"], held=["z"])
+    code, run = run_cli(tmp_path, cases=tmp_path / "cases")
+    assert code == 0
+    assert [r["case"] for r in run["rows"]] == ["a", "b"]
+    assert run["held_out"] is False and run["left_out"] == ["z"]
+    assert capsys.readouterr().out.endswith("; 0 with errors; 1 held-out case left out\n")
+
+
+def test_a_held_out_run_covers_only_the_held_out_cases(tmp_path, capsys):
+    _held_out_cases(tmp_path / "cases", ["b", "a", "z"], held=["z"])
+    code, run = run_cli(tmp_path, "--held-out", cases=tmp_path / "cases")
+    assert code == 0
+    assert [r["case"] for r in run["rows"]] == ["z"]
+    assert run["held_out"] is True and run["left_out"] == ["a", "b"]
+    assert capsys.readouterr().out.endswith("; 0 with errors\n")
+
+
+def test_a_run_without_held_out_cases_says_nothing_about_them(tmp_path, capsys):
+    _held_out_cases(tmp_path / "cases", ["a"])
+    code, run = run_cli(tmp_path, cases=tmp_path / "cases")
+    assert code == 0 and run["held_out"] is False and run["left_out"] == []
+    assert capsys.readouterr().out.endswith("; 0 with errors\n")
+
+
+def test_a_run_with_no_case_in_the_chosen_set_exits_2(tmp_path, capsys):
+    only_held = tmp_path / "held"
+    _held_out_cases(only_held, ["a", "b"], held=["a", "b"])
+    code, run = run_cli(tmp_path, cases=only_held)
+    assert code == 2 and run is None
+    assert f"cannot run: no everyday cases under {only_held}: all 2 are held out; pass --held-out\n" == capsys.readouterr().err
+    everyday = tmp_path / "everyday"
+    _held_out_cases(everyday, ["a"])
+    code, run = run_cli(tmp_path, "--held-out", cases=everyday)
+    assert code == 2 and run is None
+    assert capsys.readouterr().err == f"cannot run: no held-out cases under {everyday}\n"
+
+
+def test_a_single_held_out_case_folder_needs_the_flag(tmp_path, capsys):
+    _held_out_cases(tmp_path, ["a"], held=["a"])
+    code, run = run_cli(tmp_path, cases=tmp_path / "a")
+    assert code == 2 and run is None
+    assert "pass --held-out" in capsys.readouterr().err
+    code, run = run_cli(tmp_path, "--held-out", cases=tmp_path / "a")
+    assert code == 0 and [r["case"] for r in run["rows"]] == ["a"] and run["left_out"] == []
+
+
+def test_the_inspect_task_filters_the_same_way(tmp_path):
+    from ai_output_evals.inspect_ext import eval_cases
+
+    _held_out_cases(tmp_path / "cases", ["a", "z"], held=["z"])
+    cases = str(tmp_path / "cases")
+    assert [s.id for s in eval_cases(cases=cases, cmd=REPLAY).dataset] == ["a"]
+    assert [s.id for s in eval_cases(cases=cases, cmd=REPLAY, held_out=True).dataset] == ["z"]
+    with pytest.raises(ValueError, match="pass --held-out"):
+        eval_cases(cases=str(tmp_path / "cases" / "z"), cmd=REPLAY)

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from ai_output_evals import cli
+from ai_output_evals.runner import load_case
 
 import os
 
@@ -44,6 +45,33 @@ def test_check_names_the_invalid_case(tmp_path, capsys):
 def test_check_missing_folder_and_empty_folder(tmp_path):
     assert cli.main(["check", str(tmp_path / "nope")]) == 2
     assert cli.main(["check", str(tmp_path)]) == 2
+
+
+@pytest.mark.parametrize("extra, held", [({}, False), ({"held_out": None}, False), ({"held_out": False}, False), ({"held_out": True}, True)])
+def test_held_out_loads(tmp_path, extra, held):
+    make_case(tmp_path, "a", **extra)
+    assert load_case(tmp_path / "a").held_out is held
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, 0, []])
+def test_held_out_that_is_not_a_boolean_is_refused_naming_the_file(tmp_path, bad):
+    make_case(tmp_path, "a", held_out=bad)
+    with pytest.raises(ValueError, match=r"a/case\.json.*held_out"):
+        load_case(tmp_path / "a")
+
+
+def test_check_marks_and_counts_held_out_cases(tmp_path, capsys):
+    make_case(tmp_path, "a")
+    make_case(tmp_path, "b", held_out=True)
+    assert cli.main(["check", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "ok       a\nok       b (held out)\n2 of 2 cases valid; 1 held out\n"
+
+
+def test_check_output_without_held_out_cases_is_unchanged(tmp_path, capsys):
+    make_case(tmp_path, "a")
+    make_case(tmp_path, "b", held_out=False)
+    assert cli.main(["check", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "ok       a\nok       b\n2 of 2 cases valid\n"
 
 
 def git(repo, *args):

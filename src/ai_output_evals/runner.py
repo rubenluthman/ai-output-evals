@@ -34,6 +34,10 @@ class CaseFolder:
         return self.data["id"]
 
     @property
+    def held_out(self) -> bool:
+        return self.data.get("held_out") is True
+
+    @property
     def input_chars(self) -> int:
         return sum(len(self._read(f)) for f in self.data.get("sources") or [])
 
@@ -55,6 +59,9 @@ def load_case(path: str | Path) -> CaseFolder:
         raise ValueError(
             f"{path}/case.json: unsupported language {language!r}; supported: {', '.join(sorted(STOPWORDS))}"
         )
+    held_out = data.get("held_out")
+    if held_out is not None and not isinstance(held_out, bool):
+        raise ValueError(f"{path}/case.json: held_out must be true or false")
     sources = data.get("sources") or []
     hashed = ["case.json", *sources]
     if data.get("reference"):
@@ -110,6 +117,27 @@ def case_paths(root: str | Path) -> list[Path]:
 
 def find_cases(root: str | Path) -> list[CaseFolder]:
     return [load_case(p) for p in case_paths(root)]
+
+
+def set_name(held_out: bool) -> str:
+    return "held-out" if held_out else "everyday"
+
+
+def select_cases(root: str | Path, held_out: bool = False) -> tuple[list[CaseFolder], list[str]]:
+    """The cases of one set under ``root``, and the ids left out because they are in the other set.
+
+    Raises ValueError when the chosen set is empty (ADR-0005).
+    """
+    folders = find_cases(root)
+    if not folders:
+        raise ValueError(f"no case.json found under {root}")
+    chosen = [f for f in folders if f.held_out == held_out]
+    if not chosen:
+        if held_out:
+            raise ValueError(f"no held-out cases under {root}")
+        which = "the only case is" if len(folders) == 1 else f"all {len(folders)} are"
+        raise ValueError(f"no everyday cases under {root}: {which} held out; pass --held-out")
+    return chosen, sorted(f.id for f in folders if f.held_out != held_out)
 
 
 def build_argv(template: str, case_dir: Path, out_dir: Path) -> list[str]:

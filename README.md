@@ -73,8 +73,24 @@ A case is a folder holding `case.json` and the files it names. `ai-output-evals 
 | `reference_transcript` | Optional. A file holding the exact words of a recording. The `wer` scorer compares the program's `transcript` with it. Needs `jiwer`, which the runner extra brings, or `pip install 'ai-output-evals[speech]'` with the scorers alone; a case that sets it is refused without it. |
 | `recordings` | Optional list of audio file names. Hashed in provenance, never read, so a comparison shows that two speech engines heard the same audio. |
 | `reference` | Optional. The reference note. Only the replay program reads it. |
+| `held_out` | Optional. `true` puts the case in the held-out set, which `run` leaves out unless asked. Left out or `null`, the case is an everyday case. See [Held-out cases](#held-out-cases). |
 
 A scorer whose input a case does not give is skipped for that case, not scored as zero.
+
+## Held-out cases
+
+A program tuned against a set of cases does well on those cases whether or not it got better. Held-out cases test it on cases it was never tuned against. Mark a case with `"held_out": true` in its `case.json`; every other case is an everyday case.
+
+```bash
+ai-output-evals run cases/ --cmd "my-program {case} {out}" --out run.json                  # while tuning: everyday cases
+ai-output-evals run cases/ --cmd "my-program {case} {out}" --held-out --out held-out.json  # before a release
+```
+
+A run covers one set. It exits 2 when the chosen set has no cases. The `inspect` command takes the same choice as `-T held_out=true`.
+
+Moves go one way in practice. A held-out case whose failures you have studied is spent: move it to the everyday set and write a fresh case to replace it. An everyday case has been tuned against, so it cannot become held out honestly.
+
+Leave the field out of everyday cases. Writing `"held_out": false` into an existing case changes the hash of its `case.json`, and its kept outputs no longer rescore.
 
 ## Program contract
 
@@ -105,6 +121,8 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 ## Output
 
 `ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
+
+The run file also says which set it holds (`held_out`) and lists the ids of the cases left out because they are in the other set (`left_out`); see [Held-out cases](#held-out-cases).
 
 `ai-output-evals baseline` also keeps each case's program `prompt_hash` values (`prompt_hashes`, empty when the program reports none). When `compare` finds a worse or better score whose prompt hashes differ from the baseline's, it keeps the status, so a worse score still exits 1, and ends the line with `prompt changed since the baseline`. The summary then counts those scores and says to rebuild the baseline if the prompt change was intended. A baseline without hashes, or a program that reports none, gives no mark.
 
@@ -155,7 +173,7 @@ The command works the same in an editable install (`uv sync`). The model is neve
 
 ## Checking cases and releases without a run
 
-`ai-output-evals check <cases>` loads and validates every case folder with the installed version and runs nothing: no program, no model, no key, no cost. It prints one line per case and exits 0 when all are valid, 1 when any is invalid (naming the case and why), 2 when it cannot run (no such folder, no cases, unreadable files). Use it to see whether your cases still load after an update.
+`ai-output-evals check <cases>` loads and validates every case folder with the installed version and runs nothing: no program, no model, no key, no cost. It prints one line per case, marks the held-out ones and counts them, and exits 0 when all are valid, 1 when any is invalid (naming the case and why), 2 when it cannot run (no such folder, no cases, unreadable files). Use it to see whether your cases still load after an update.
 
 `scripts/consumers-gate --to <tag> --pins <file> --baseline <path>` is the gate for the shared commit-checks `roll-out`. For each consumer in the pins report (`commit-checks pins --json`) that loads this package, it compares the `scorer_versions` in the consumer's baseline (`<consumer path>/<path>`) with the scorers defined at `<tag>`, read with `git show`. It prints `{"<consumer>": {"decision": "go" | "hold", "reason": "..."}}`. A consumer is held when a scorer version changed, a scorer the baseline records was removed, or the baseline can't be read. A scorer that is new in the release holds no one: `compare` checks only the scorers the baseline names and lists new scores as new. The reason says "rescore the kept outputs" when the baseline names an outputs file (see "Comparing over time"), and "rebuild the baseline" otherwise. It exits 1 and holds everyone when the tag or the pins file can't be read.
 

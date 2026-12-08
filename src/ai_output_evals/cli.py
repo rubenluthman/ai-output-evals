@@ -51,6 +51,7 @@ def _cmd_run(a: argparse.Namespace) -> int:
             est_output_tokens=a.est_output_tokens,
             timeout=a.timeout,
             epochs=a.repeats,
+            held_out=a.held_out,
         )
     except guard.GuardError as e:
         print(f"refused: {e}", file=sys.stderr)
@@ -69,9 +70,13 @@ def _cmd_run(a: argparse.Namespace) -> int:
         limits = {"max_samples": a.parallel, "max_tasks": 1}
     logs = inspect_eval(task, model="mockllm/model", log_dir=a.log_dir, display="none", **limits)
     rows = [r for log in logs for r in rows_from_log(log)]
-    run = write_run(rows, a.out)
+    left_out = task.metadata["ai_output_evals_left_out"]
+    run = write_run(rows, a.out, a.held_out, left_out)
     failed = [r for r in run["rows"] if r["error"]]
-    print(f"{len(run['rows'])} rows written to {a.out}; {len(failed)} with errors")
+    note = ""
+    if left_out and not a.held_out:
+        note = f"; {len(left_out)} held-out case{'' if len(left_out) == 1 else 's'} left out"
+    print(f"{len(run['rows'])} rows written to {a.out}; {len(failed)} with errors{note}")
     for r in failed[:5]:
         print(f"  {r['case']} repeat {r['repeat']}: {r['error']}", file=sys.stderr)
     return 1 if failed else 0
@@ -151,7 +156,7 @@ def _cmd_check(a: argparse.Namespace) -> int:
     if not paths:
         print(f"cannot check: no case.json under {a.cases}", file=sys.stderr)
         return 2
-    bad = 0
+    bad = held = 0
     for p in paths:
         try:
             folder = load_case(p)
@@ -162,8 +167,9 @@ def _cmd_check(a: argparse.Namespace) -> int:
             print(f"cannot check: {e}", file=sys.stderr)
             return 2
         else:
-            print(f"ok       {folder.id}")
-    print(f"{len(paths) - bad} of {len(paths)} cases valid")
+            held += folder.held_out
+            print(f"ok       {folder.id}{' (held out)' if folder.held_out else ''}")
+    print(f"{len(paths) - bad} of {len(paths)} cases valid{f'; {held} held out' if held else ''}")
     return 1 if bad else 0
 
 
@@ -184,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="run a program over case folders and score it")
     r.add_argument("cases", help="a case folder, or a folder of case folders")
     r.add_argument("--cmd", required=True, help="program with {case} and {out} placeholders")
+    r.add_argument("--held-out", action="store_true", help="run only the held-out cases (default: only the everyday cases)")
     r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--condition", default="", help="label for this setup, kept on every row")
     r.add_argument("--provider", default="replay", choices=["replay", "local"])

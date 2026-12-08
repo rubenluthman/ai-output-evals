@@ -62,7 +62,7 @@ A case is a folder holding `case.json` and the files it names. `ai-output-evals 
 
 | Field | Meaning |
 |---|---|
-| `id` | Unique name of the case. Required. |
+| `id` | Unique name of the case, across both sets. Required. `check` reports an id that two folders share, and `run` and `rescore` refuse it. |
 | `language` | `en` or `sv`. Default `en`. |
 | `sources` | Files the output must stay faithful to. Their text and SHA-256 are used by the scorers and recorded. |
 | `slide_count` | Number of slides or pages a citation may point to. |
@@ -184,7 +184,7 @@ The command works the same in an editable install (`uv sync`). The model is neve
 
 ## Checking cases and releases without a run
 
-`ai-output-evals check <cases>` loads and validates every case folder with the installed version and runs nothing: no program, no model, no key, no cost. It prints one line per case, marks the held-out ones and counts them, and exits 0 when all are valid, 1 when any is invalid (naming the case and why), 2 when it cannot run (no such folder, no cases, unreadable files). Use it to see whether your cases still load after an update.
+`ai-output-evals check <cases>` loads and validates every case folder with the installed version and runs nothing: no program, no model, no key, no cost. It prints one line per case, marks the held-out ones and counts them, lists any id that more than one folder holds (`duplicate <id>: <folders>`), and exits 0 when all are valid, 1 when any is invalid (naming the case and why) or an id is used twice, 2 when it cannot run (no such folder, no cases, unreadable files). Use it to see whether your cases still load after an update.
 
 `scripts/consumers-gate --to <tag> --pins <file> --baseline <path>` is the gate for the shared commit-checks `roll-out`. For each consumer in the pins report (`commit-checks pins --json`) that loads this package, it compares the `scorer_versions` in the consumer's baseline (`<consumer path>/<path>`) with the scorers defined at `<tag>`, read with `git show`. It prints `{"<consumer>": {"decision": "go" | "hold", "reason": "..."}}`. A consumer is held when a scorer version changed, a scorer the baseline records was removed, or the baseline can't be read. A scorer that is new in the release holds no one: `compare` checks only the scorers the baseline names and lists new scores as new. The reason says "rescore the kept outputs" when the baseline names an outputs file (see "Comparing over time"), and "rebuild the baseline" otherwise. It exits 1 and holds everyone when the tag or the pins file can't be read.
 

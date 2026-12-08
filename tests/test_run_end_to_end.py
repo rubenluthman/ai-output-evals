@@ -391,3 +391,14 @@ def test_a_run_stopped_by_an_error_still_has_a_row_per_case(tmp_path, monkeypatc
     assert any(r["error"] == "not run: the run stopped after an error" for r in rows)
     err = capsys.readouterr().err
     assert "run stopped early: " in err and "boom" in err
+
+
+@pytest.mark.parametrize("held", [(), ("b",)], ids=["same set", "across sets"])
+def test_a_run_refuses_an_id_used_by_two_folders(tmp_path, capsys, held):
+    _held_out_cases(tmp_path / "cases", ["a", "b"], held=held)
+    data = json.loads((tmp_path / "cases" / "b" / "case.json").read_text(encoding="utf-8"))
+    data["id"] = "a"
+    (tmp_path / "cases" / "b" / "case.json").write_text(json.dumps(data), encoding="utf-8")
+    code, run = run_cli(tmp_path, cases=tmp_path / "cases")
+    assert code == 2 and run is None
+    assert capsys.readouterr().err.startswith("cannot run: case id 'a' is used by 2 folders: ")

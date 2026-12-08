@@ -2,8 +2,6 @@
 
 ## Active
 
-- Refuse two case folders with the same `id` in `check`, `run` and `rescore`. Today nothing detects it, and `rescore` keeps whichever folder sorts last, so a copied folder marked `held_out` without a new id puts one id in both sets.
-
 ## Icebox
 
 - Scorers for term selection (precision and recall) and for the stability of a term list across repeats.

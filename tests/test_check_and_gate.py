@@ -157,3 +157,29 @@ def test_gate_holds_on_missing_baseline_and_skips_other_packages(tmp_path, repo)
 def test_gate_unknown_tag_holds_everyone(tmp_path, repo):
     code, out = gate(tmp_path, repo, "v9", [consumer(tmp_path, "c", {"terms": "1"})])
     assert code == 1 and out["c"]["decision"] == "hold"
+
+
+def test_find_cases_refuses_an_id_used_by_two_folders(tmp_path):
+    from ai_output_evals.runner import find_cases
+
+    make_case(tmp_path, "a")
+    make_case(tmp_path, "b", held_out=True)
+    (tmp_path / "b" / "case.json").write_text(json.dumps({"id": "a", "held_out": True}), encoding="utf-8")
+    with pytest.raises(ValueError) as e:
+        find_cases(tmp_path)
+    assert str(e.value) == f"case id 'a' is used by 2 folders: {tmp_path / 'a'}, {tmp_path / 'b'}"
+
+
+def test_check_reports_an_id_used_by_two_folders(tmp_path, capsys):
+    make_case(tmp_path, "a")
+    make_case(tmp_path, "b")
+    make_case(tmp_path, "c")
+    (tmp_path / "c" / "case.json").write_text(json.dumps({"id": "a", "held_out": True}), encoding="utf-8")
+    assert cli.main(["check", str(tmp_path)]) == 1
+    assert capsys.readouterr().out == (
+        "ok       a\n"
+        "ok       b\n"
+        "ok       a (held out)\n"
+        f"duplicate a: {tmp_path / 'a'}, {tmp_path / 'c'}\n"
+        "3 of 3 cases valid; 1 held out; 1 id used by more than one folder\n"
+    )

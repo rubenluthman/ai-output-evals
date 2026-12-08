@@ -11,7 +11,7 @@ from . import __version__, guard
 from . import outputs as kept
 from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
-from .runner import case_paths, load_case, set_name
+from .runner import case_paths, duplicate_ids, load_case, set_name
 from .scorers import Output, round6, score_all
 
 
@@ -170,6 +170,7 @@ def _cmd_check(a: argparse.Namespace) -> int:
         print(f"cannot check: no case.json under {a.cases}", file=sys.stderr)
         return 2
     bad = held = 0
+    loaded = []
     for p in paths:
         try:
             folder = load_case(p)
@@ -180,10 +181,18 @@ def _cmd_check(a: argparse.Namespace) -> int:
             print(f"cannot check: {e}", file=sys.stderr)
             return 2
         else:
+            loaded.append(folder)
             held += folder.held_out
             print(f"ok       {folder.id}{' (held out)' if folder.held_out else ''}")
-    print(f"{len(paths) - bad} of {len(paths)} cases valid{f'; {held} held out' if held else ''}")
-    return 1 if bad else 0
+    # One id in two folders, often a copied folder marked held out, makes run and rescore refuse the set.
+    dups = duplicate_ids(loaded)
+    for case_id, folders in dups.items():
+        print(f"duplicate {case_id}: {', '.join(str(f) for f in folders)}")
+    summary = f"{len(paths) - bad} of {len(paths)} cases valid{f'; {held} held out' if held else ''}"
+    if dups:
+        summary += f"; {len(dups)} id{'' if len(dups) == 1 else 's'} used by more than one folder"
+    print(summary)
+    return 1 if bad or dups else 0
 
 
 def _cmd_prices(_: argparse.Namespace) -> int:

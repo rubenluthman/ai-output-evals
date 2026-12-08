@@ -212,3 +212,14 @@ def test_rescore_still_refuses_a_changed_case_in_its_set(kept, tmp_path_factory,
     assert cli.main(["rescore", str(tmp / "outputs.json"), "--cases", str(cases), "--out", str(tmp / "x.json")]) == 2
     assert "persona-sv repeat 1: the case changed" in capsys.readouterr().err
     assert not (tmp / "x.json").exists()
+
+
+def test_rescore_refuses_an_id_used_by_two_folders(kept, capsys):
+    tmp_path, _ = kept
+    cases = tmp_path / "cases"
+    shutil.copytree(EXAMPLES, cases)
+    shutil.copytree(EXAMPLES / "persona-en", cases / "persona-en-copy")
+    code = cli.main(["rescore", str(tmp_path / "outputs.json"), "--cases", str(cases), "--out", str(tmp_path / "r.json")])
+    assert code == 2
+    assert capsys.readouterr().err.startswith("cannot rescore: case id 'persona-en' is used by 2 folders: ")
+    assert not (tmp_path / "r.json").exists()

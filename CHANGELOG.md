@@ -3,6 +3,8 @@
 ## [0.4.4] - Unreleased
 
 - `run` reports a program that cannot start as an error on its rows and exits 1, instead of reporting success. When a run stops part way, the cases that never ran still get a row, marked as not run.
+- `check` reports a case id that more than one folder holds and exits 1; `run` and `rescore` refuse such a set and exit 2. A copied folder marked held out with its old id used to put one case in both sets.
+
 ## [0.4.3] - 2026-12-08
 
 - Held-out cases: a `case.json` with `"held_out": true` is left out of `run` and the `inspect` task unless you ask with `--held-out` (`-T held_out=true`), which runs only those cases. `check` marks them.

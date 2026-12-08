@@ -115,8 +115,24 @@ def case_paths(root: str | Path) -> list[Path]:
     return [root] if (root / "case.json").exists() else sorted(p.parent for p in root.rglob("case.json"))
 
 
+def duplicate_ids(folders: list[CaseFolder]) -> dict[str, list[Path]]:
+    """Each case id that more than one folder holds, with those folders."""
+    by_id: dict[str, list[Path]] = {}
+    for f in folders:
+        by_id.setdefault(f.id, []).append(f.path)
+    return {i: paths for i, paths in by_id.items() if len(paths) > 1}
+
+
+def describe_duplicate(case_id: str, paths: list[Path]) -> str:
+    return f"case id {case_id!r} is used by {len(paths)} folders: {', '.join(str(p) for p in paths)}"
+
+
 def find_cases(root: str | Path) -> list[CaseFolder]:
-    return [load_case(p) for p in case_paths(root)]
+    """Every case under ``root``, in both sets. Raises ValueError when two folders share an id."""
+    folders = [load_case(p) for p in case_paths(root)]
+    if dups := duplicate_ids(folders):
+        raise ValueError("; ".join(describe_duplicate(i, paths) for i, paths in dups.items()))
+    return folders
 
 
 def set_name(held_out: bool) -> str:

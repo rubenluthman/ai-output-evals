@@ -9,4 +9,3 @@
 - Retention of a note's content between two versions of a program.
 - Fragment-level extractive coverage and density (Grusky et al., 2018) as a grounding companion.
 - Validation of the scorers against human judgement, mostly English.
-- Replay of paid calls for any language, for example through a recording proxy.

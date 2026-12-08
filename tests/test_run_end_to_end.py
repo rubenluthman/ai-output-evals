@@ -72,7 +72,9 @@ def test_keys_do_not_reach_the_program(tmp_path, monkeypatch):
     out = tmp_path / "run.json"
     code = cli.main(["run", str(case), "--cmd", f"{sys.executable} {spy} {{case}} {{out}}", "--out", str(out), "--log-dir", str(tmp_path / "l")])
     assert code == 0
-    # The note is not stored in the run file, so ask the program directly with the same environment.
+    # What the program saw through Inspect, which runs it for `run`.
+    assert json.loads(out.read_text())["rows"][0]["output"]["note"] == "leaked: "
+    # And through the plain runner, with the same environment.
     from ai_output_evals import guard
     from ai_output_evals.runner import load_case, run_case_sync
 
@@ -130,6 +132,7 @@ def test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap(tmp_pa
     skipped = [r for r in run["rows"] if r["error"] == "cost cap reached"]
     assert len(done) == 1 and len(skipped) == 5  # paid runs go one at a time, so the cap stops the rest
     assert all(r["provenance"]["provider"] == "anthropic" for r in done)
+    assert done[0]["output"]["note"] == "Ingmar Bergman."  # the program saw only the anthropic key
     assert code == 1  # skipped rows count as errors
 
 
@@ -194,7 +197,7 @@ def test_a_paid_run_that_crashes_is_charged_its_estimate(tmp_path, monkeypatch):
     async def crash(*args, **kwargs):
         raise RuntimeError("run cancelled mid-way")
 
-    monkeypatch.setattr("ai_output_evals.inspect_ext.subprocess", crash)
+    monkeypatch.setattr("ai_output_evals.inspect_ext.run_program", crash)
     charged = []
     record = guard.Ledger.record
 
@@ -380,7 +383,7 @@ def test_a_run_stopped_by_an_error_still_has_a_row_per_case(tmp_path, monkeypatc
     async def crash(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr("ai_output_evals.inspect_ext.subprocess", crash)
+    monkeypatch.setattr("ai_output_evals.inspect_ext.run_program", crash)
     _make_cases(tmp_path / "cases", n=3)
     code, run = run_cli(tmp_path, "--parallel", "1", "--repeats", "2", cases=tmp_path / "cases")
     assert code == 1
@@ -402,3 +405,14 @@ def test_a_run_refuses_an_id_used_by_two_folders(tmp_path, capsys, held):
     code, run = run_cli(tmp_path, cases=tmp_path / "cases")
     assert code == 2 and run is None
     assert capsys.readouterr().err.startswith("cannot run: case id 'a' is used by 2 folders: ")
+
+
+def test_a_program_past_its_timeout_is_stopped_and_is_an_error_row(tmp_path):
+    import time
+
+    _make_cases(tmp_path / "cases", n=1)
+    sleeper = f"{sys.executable} -c 'import time; time.sleep(60)' {{case}} {{out}}"
+    t0 = time.monotonic()
+    code, run = run_cli(tmp_path, "--timeout", "1", cmd=sleeper, cases=tmp_path / "cases")
+    assert time.monotonic() - t0 < 30
+    assert code == 1 and run["rows"][0]["error"] == "exit -1: timed out"

@@ -6,19 +6,30 @@ Inspect loads this module through the ``inspect_ai`` entry point declared in pyp
 
 from __future__ import annotations
 
-import os
+import tempfile
 from pathlib import Path
+from subprocess import DEVNULL
 
+import anyio
 from inspect_ai import Task, task
 from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.scorer import Score, Target, mean, scorer, stderr
 from inspect_ai.solver import Generate, TaskState, solver
-from inspect_ai.util import subprocess
 
 from . import guard
 from .runner import build_argv, collect_output, load_case, provenance, select_cases
 from .scorers import SCORERS, Output, score_all
-import tempfile
+
+
+async def run_program(argv: list[str], env: dict[str, str], timeout: float) -> tuple[int, str]:
+    """Run the program with exactly ``env`` and return its exit code and the end of its stderr.
+
+    Not Inspect's ``subprocess`` helper: it lays ``env`` over ``os.environ``, which would hand the program
+    every key the guard removed (ADR-0001). A timeout cancels the run, and cancelling kills the process.
+    """
+    with anyio.fail_after(timeout):
+        done = await anyio.run_process(argv, env=env, check=False, stdin=DEVNULL, stdout=DEVNULL)
+    return done.returncode, done.stderr.decode("utf-8", "replace")[-500:]
 
 
 @solver
@@ -36,8 +47,7 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
                 argv = build_argv(template, folder.path, out_dir)
                 start_error = None
                 try:
-                    result = await subprocess(argv, env=run_env, timeout=timeout, capture_output=True)
-                    code, err = result.returncode, result.stderr[-500:]
+                    code, err = await run_program(argv, run_env, timeout)
                 except TimeoutError:  # a subclass of OSError, so it comes first
                     code, err = -1, "timed out"
                 except OSError as e:

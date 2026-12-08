@@ -54,6 +54,8 @@ def load_case(path: str | Path) -> CaseFolder:
     data = json.loads((path / "case.json").read_text(encoding="utf-8"))
     if "id" not in data:
         raise ValueError(f"{path}/case.json has no id")
+    if not isinstance(data["id"], str) or not data["id"]:
+        raise ValueError(f"{path}/case.json: id must be a non-empty string")
     language = data.get("language") or "en"
     if language not in STOPWORDS:
         raise ValueError(

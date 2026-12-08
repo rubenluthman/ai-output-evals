@@ -183,3 +183,14 @@ def test_check_reports_an_id_used_by_two_folders(tmp_path, capsys):
         f"duplicate a: {tmp_path / 'a'}, {tmp_path / 'c'}\n"
         "3 of 3 cases valid; 1 held out; 1 id used by more than one folder\n"
     )
+
+
+@pytest.mark.parametrize("bad", [1, None, "", ["a"]], ids=["number", "null", "empty", "list"])
+def test_an_id_that_is_not_a_name_is_invalid(tmp_path, capsys, bad):
+    make_case(tmp_path, "good")
+    (tmp_path / "bad").mkdir()
+    (tmp_path / "bad" / "case.json").write_text(json.dumps({"id": bad}), encoding="utf-8")
+    assert cli.main(["check", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert f"invalid  {tmp_path / 'bad'}: {tmp_path / 'bad'}/case.json: id must be a non-empty string\n" in out
+    assert out.endswith("1 of 2 cases valid\n")

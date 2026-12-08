@@ -20,7 +20,7 @@
 ## Data flow
 
 1. `ai-output-evals run` builds the task. For a paid run the task constructor shows the estimate and requires the typed confirmation, then builds the program environment with keys removed.
-2. Inspect runs one sample per case and repeat. The solver starts the program through Inspect's `subprocess` helper, reads `output.json` and records provenance.
+2. Inspect runs one sample per case and repeat. The solver starts the program with exactly the guard's environment (`run_program`, not Inspect's `subprocess` helper, which adds the parent environment back), reads `output.json` and records provenance.
 3. The scorer calls the pure scorers and stores values, versions and details in the sample's score.
 4. `export.py` writes `run.json`, one row per case, condition and repeat. `ai-output-evals baseline` summarises it; `ai-output-evals compare` checks a run against the summary. With `--keep-outputs`, `baseline` also writes the rows' outputs to their own file, and `ai-output-evals rescore` turns that file back into a run file with the installed scorers (ADR-0002).
 

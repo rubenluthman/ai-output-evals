@@ -129,6 +129,12 @@ def _cmd_rescore(a: argparse.Namespace) -> int:
     from .export import write_run
 
     held_out = bool(data.get("held_out"))
+    if not rows:
+        # An empty run would make an empty baseline, which every later run passes.
+        why = (f"every kept output is in the {set_name(not held_out)} set now; run that set and rebuild its baseline"
+               if left_out else "the outputs file holds no outputs")
+        print(f"cannot rescore: {why}", file=sys.stderr)
+        return 2
     for case in left_out:
         print(f"warning: {case} is in the {set_name(not held_out)} set now; its kept outputs are left out", file=sys.stderr)
     write_run(rows, a.out, held_out, left_out)

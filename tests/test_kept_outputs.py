@@ -191,6 +191,19 @@ def test_rescore_of_a_held_out_file_keeps_its_set(tmp_path, capsys):
     assert {r["case"] for r in again["rows"]} == {"persona-en"}
 
 
+def test_rescore_refuses_when_every_kept_output_has_moved(tmp_path, capsys):
+    cases = copy_examples(tmp_path, held=["persona-en", "persona-sv"])
+    rows = [r for r in original_rows(cases) if r["case"].startswith("persona")]
+    write_run(rows, tmp_path / "run.json", held_out=True)
+    assert cli.main(["baseline", str(tmp_path / "run.json"), "-o", str(tmp_path / "b.json"), "--keep-outputs", str(tmp_path / "o.json")]) == 0
+    for case in ("persona-en", "persona-sv"):
+        shutil.copy(EXAMPLES / case / "case.json", cases / case / "case.json")
+    capsys.readouterr()
+    assert cli.main(["rescore", str(tmp_path / "o.json"), "--cases", str(cases), "--out", str(tmp_path / "again.json")]) == 2
+    assert "cannot rescore: every kept output is in the everyday set now" in capsys.readouterr().err
+    assert not (tmp_path / "again.json").exists()
+
+
 def test_rescore_still_refuses_a_changed_case_in_its_set(kept, tmp_path_factory, capsys):
     tmp, _ = kept
     cases = copy_examples(tmp_path_factory.mktemp("cases"), held=["persona-en"])

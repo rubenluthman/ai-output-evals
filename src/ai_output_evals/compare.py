@@ -70,6 +70,9 @@ def make_baseline(run: dict[str, Any], outputs: dict[str, str] | None = None) ->
         {"condition": c, "case": case, "score": s, **stats, "prompt_hashes": hashes.get((c, case), [])}
         for (c, case, s), stats in sorted(summarise(run["rows"]).items())
     ]
+    if not entries:
+        # An empty baseline would pass every later run.
+        raise CompareError("cannot make a baseline: no row in the run has scores without an error")
     versions = run["scorer_versions"]
     base: dict[str, Any] = {
         "schema": BASELINE_SCHEMA,

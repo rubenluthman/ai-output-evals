@@ -286,3 +286,11 @@ def test_rows_from_log_without_sample_ids_adds_nothing():
     from ai_output_evals.export import rows_from_log
 
     assert len(rows_from_log(_log([_sample("a")], None))) == 1
+
+
+def test_a_run_with_no_scored_row_makes_no_baseline():
+    # An empty baseline would pass every later run.
+    failed = {"case": "a", "condition": "", "repeat": 1, "scores": {}, "error": "cannot start 'x': No such file or directory"}
+    for rows in ([failed], []):
+        with pytest.raises(CompareError, match="no row"):
+            make_baseline(run(rows))

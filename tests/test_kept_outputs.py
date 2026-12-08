@@ -223,3 +223,17 @@ def test_rescore_refuses_an_id_used_by_two_folders(kept, capsys):
     assert code == 2
     assert capsys.readouterr().err.startswith("cannot rescore: case id 'persona-en' is used by 2 folders: ")
     assert not (tmp_path / "r.json").exists()
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_baseline_refuses_a_run_of_only_errors_and_keeps_the_old_file(tmp_path, keep):
+    rows = original_rows(EXAMPLES)
+    for r in rows:
+        r.update(scores={}, details={}, error="cannot start 'x': No such file or directory")
+    write_run(rows, tmp_path / "run.json")
+    (tmp_path / "b.json").write_text("old")
+    extra = ["--keep-outputs", str(tmp_path / "outputs.json")] if keep else []
+    code = cli.main(["baseline", str(tmp_path / "run.json"), "-o", str(tmp_path / "b.json"), *extra])
+    assert code == 2
+    assert (tmp_path / "b.json").read_text() == "old"
+    assert not (tmp_path / "outputs.json").exists()

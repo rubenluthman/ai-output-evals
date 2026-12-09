@@ -32,7 +32,8 @@ _UNIQUE_STOPWORDS: dict[str, frozenset[str]] = {
 }
 
 # A word is letters (including å ä ö and other accented letters), optionally with inner hyphens or apostrophes.
-_WORD = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+(?:[-'’][^\W\d_]+)*")
+# `words` turns a curly apostrophe into a straight one first, so both spell the same word.
+_WORD = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+(?:[-'][^\W\d_]+)*")
 _CITATION = re.compile(r"\[[^\]]*\]")
 _LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+", re.M)
 _HEADING_MARK = re.compile(r"^\s*#+\s*", re.M)
@@ -78,7 +79,7 @@ def sentences(text: str) -> list[str]:
 
 
 def words(text: str) -> list[str]:
-    return _WORD.findall(text or "")
+    return _WORD.findall((text or "").replace("\u2019", "'"))
 
 
 def is_number(token: str) -> bool:

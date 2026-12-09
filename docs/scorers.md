@@ -1,8 +1,8 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `questions` is version `3`; `terms`, `grounding` and `unsupported` are version `2`; the others, `language` and `wer` included, are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `questions`, `grounding` and `unsupported` are version `3`; `terms` and `wer` are version `2`; the others, `language` included, are version `1`.
 
-Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
+Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters), which may hold inner hyphens and apostrophes, or runs of digits. A curly apostrophe (’) reads as a straight one ('), so *O’Neill* and *O'Neill* are the same word, and score details show the straight form. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
 **Word matching.** English matches a word to a source word exactly, or with a trailing "s" added or removed. Swedish also matches by containment: a word matches a source word when one contains the other and the shorter has at least four letters, so *regissör* matches *filmregissören* and *film* matches *filmen*. Containment is lenient by design because Swedish forms compounds freely; it also means *film* matches *Filmindustri*.
 
@@ -26,7 +26,7 @@ Limit: a term found only as part of a longer wrong word is missing, not misspell
 
 ## Grounding
 
-Score name: `grounding`. Version `2`.
+Score name: `grounding`. Version `3`.
 
 Share of the output's sentences that the sources support. Higher is better. Skipped when the case has no sources, or the output has no sentence with content words.
 
@@ -39,7 +39,7 @@ Prior work: the idea of checking that entities in a summary occur in its source 
 
 ## Unsupported items
 
-Score name: `unsupported`. Version `2`.
+Score name: `unsupported`. Version `3`.
 
 Count of numbers, names and acronyms in the output that the sources lack. Lower is better. Skipped when the case has no sources.
 
@@ -65,7 +65,7 @@ Prior work: the short-word method of Grefenstette, *Comparing two language ident
 
 ## Word error rate
 
-Score name: `wer`. Version `1`. Lower is better.
+Score name: `wer`. Version `2`. Lower is better.
 
 How far a speech engine's transcript is from what was said, as the share of reference words it got wrong. Skipped when the case has no `reference_transcript`.
 

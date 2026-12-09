@@ -15,8 +15,8 @@ def wer(transcript, reference=REF):
     return SCORERS["wer"](Case(reference_transcript=reference), Output(transcript=transcript))
 
 
-def test_wer_is_lower_better_version_1():
-    assert SCORERS["wer"].version == "1" and not SCORERS["wer"].higher_is_better
+def test_wer_is_lower_better_version_2():
+    assert SCORERS["wer"].version == "2" and not SCORERS["wer"].higher_is_better
 
 
 def test_identical_text_scores_zero():
@@ -49,6 +49,10 @@ def test_empty_transcript_scores_one_not_skipped():
 
 def test_case_and_punctuation_are_ignored():
     assert wer("The QUICK brown fox, jumps over the lazy dog!").value == 0.0
+
+
+def test_curly_apostrophe_in_the_transcript_matches_a_straight_one():
+    assert wer("O’Neill wrote it", reference="O'Neill wrote it").value == 0.0
 
 
 def test_no_reference_is_skipped():

@@ -4,7 +4,7 @@ import pytest
 
 from ai_output_evals.runner import load_case
 from ai_output_evals.scorers import SCORERS, Case, Output, citation_numbers, count_structure
-from ai_output_evals.text import Vocabulary, levenshtein, sentences
+from ai_output_evals.text import STOPWORDS, Vocabulary, levenshtein, sentences, words
 
 
 def run(name, case, note="", answers=None):
@@ -280,8 +280,9 @@ def keyed(*accepted, language="en", questions=KEYED, key_id="a"):
                 answer_key_sha256="f" * 64)
 
 
-def test_terms_and_questions_versions():
-    assert (SCORERS["terms"].version, SCORERS["questions"].version) == ("2", "3")
+def test_changed_scorer_versions():
+    names = ("terms", "grounding", "unsupported", "wer", "questions")
+    assert [SCORERS[n].version for n in names] == ["2", "3", "3", "2", "3"]
 
 
 def test_questions_keyed_right_answer():
@@ -396,3 +397,46 @@ def test_case_refuses_a_malformed_answer_key(key):
 def test_case_refuses_a_key_for_an_unanswerable_question():
     with pytest.raises(ValueError, match="not answerable"):
         Case(questions=[{"id": "a", "text": "?", "answerable": False}], answer_key={"a": ["x"]})
+
+
+# ---- a curly apostrophe reads as a straight one
+
+STRAIGHT, CURLY = "O'Neill", "O’Neill"
+
+
+def test_words_reads_a_curly_apostrophe_as_a_straight_one():
+    assert words(CURLY) == [STRAIGHT]
+
+
+def test_no_stopword_holds_an_apostrophe():
+    # `language` is still version 1 because no stopword can be affected by the apostrophe fold.
+    assert not [w for stop in STOPWORDS.values() for w in stop if "'" in w or "’" in w]
+
+
+@pytest.mark.parametrize(("term", "note"), [(STRAIGHT, CURLY), (CURLY, STRAIGHT)])
+def test_terms_apostrophe_forms_match(term, note):
+    r = run("terms", Case(terms=[term]), note=f"A play by {note}.")
+    assert r.value == 1.0 and r.details["missing"] == []
+
+
+@pytest.mark.parametrize(("key", "answer"), [(STRAIGHT, CURLY), (CURLY, STRAIGHT)])
+def test_questions_apostrophe_forms_match(key, answer):
+    assert run("questions", keyed(key), answers=[{"id": "a", "answer": f"It is {answer}."}]).value == 1.0
+
+
+def test_questions_swedish_straight_key_inside_curly_inflected_word():
+    r = run("questions", keyed(STRAIGHT, language="sv"), answers=[{"id": "a", "answer": f"Det är {CURLY}s pjäs."}])
+    assert r.value == 1.0
+
+
+@pytest.mark.parametrize(("source", "note"), [(STRAIGHT, CURLY), (CURLY, STRAIGHT)])
+def test_grounding_and_unsupported_apostrophe_forms_match(source, note):
+    case = Case(sources_text=f"Eugene {source} wrote it.")
+    text = f"Eugene {note} wrote it."
+    assert run("grounding", case, text).value == 1.0
+    assert run("unsupported", case, text).value == 0.0
+
+
+def test_unsupported_details_show_the_straight_apostrophe():
+    r = run("unsupported", Case(sources_text="A play."), f"A play by {CURLY}.")
+    assert r.details["names"] == [STRAIGHT]

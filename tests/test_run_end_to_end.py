@@ -38,7 +38,7 @@ def test_one_row_per_case_condition_and_repeat(tmp_path):
     assert prov["program"]["git_commit"] == "replay" and prov["provider"] == "replay"
     assert set(prov["input_sha256"]) == {"case.json", "transcript.txt", "slides.md", "reference.md"}
     assert all(len(h) == 64 for h in prov["input_sha256"].values())
-    assert prov["scorer_versions"]["grounding"] == "2"
+    assert prov["scorer_versions"]["grounding"] == "3"
 
 
 def test_planted_error_shows_in_scores_and_compare_flags_it(tmp_path):

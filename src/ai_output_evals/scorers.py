@@ -104,10 +104,7 @@ class Scorer:
 
 
 def _base(word: str) -> str:
-    for suffix in ("'s", "’s"):
-        if word.endswith(suffix):
-            return word[: -len(suffix)]
-    return word
+    return word.removesuffix("'s")
 
 
 def _unsupported_items(sentence: str, vocab: Vocabulary, source_numbers: set[str]):
@@ -376,10 +373,10 @@ SCORERS: dict[str, Scorer] = {
     s.name: s
     for s in (
         Scorer("terms", "2", True, _terms),
-        Scorer("grounding", "2", True, _grounding),
-        Scorer("unsupported", "2", False, _unsupported),
+        Scorer("grounding", "3", True, _grounding),
+        Scorer("unsupported", "3", False, _unsupported),
         Scorer("language", "1", True, _language),
-        Scorer("wer", "1", False, _wer),
+        Scorer("wer", "2", False, _wer),
         Scorer("questions", "3", True, _questions),
         Scorer("citations", "1", True, _citations),
         Scorer("structure_f1", "1", True, _structure),

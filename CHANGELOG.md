@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.6] - Unreleased
+## [0.4.6] - 2026-12-09
 
 - Swedish matching inside a longer word now applies to words, never numbers. `terms` is version 2: the term *1000* is no longer found in *10000* and is reported as misspelled. `questions` is version 3: a key with a hyphen or apostrophe, such as *Saint-Exupéry*, now matches its genitive. A consumer is held at its next roll-out until it rescores its kept outputs.
 - A curly apostrophe (’) now reads as a straight one (') in every scorer, so the same word written both ways matches. `grounding` and `unsupported` are version 3 and `wer` version 2. A consumer is held at its next roll-out until it rescores its kept outputs.

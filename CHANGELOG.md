@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.4.6] - Unreleased
+
 ## [0.4.5] - 2026-12-09
 
 - `questions` is version 2: a case may hold an `answer_key.json` of accepted answers, and an answerable question counts only when its answer contains one (`wrong_answer` otherwise). A question without a key scores as before and is listed as `unchecked`. The key is outside the case hash, so `rescore` applies a corrected key to kept outputs. A consumer is held at its next roll-out until it rescores.

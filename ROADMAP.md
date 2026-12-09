@@ -2,7 +2,9 @@
 
 ## Active
 
-- Find why `test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap` (`tests/test_run_end_to_end.py`) failed once. The test runs six cases under a $0.01 cap and expects one finished row, five `cost cap reached` rows and exit code 1. It failed in one full test run on a loaded machine, taking 61 s against its usual 12 s; the assertion text was not kept. It then passed in 20 runs alone and in three full runs at load 7 – 11. Ruled out so far: paid runs are serial (`max_samples: 1`), so the cap has no known timing path; the program timeout (300 s) is far above 61 s; and Inspect 0.3.291 writes every buffered sample before it returns the log, whose samples it reads back from that file, so no sample is dropped from the returned log. Its first assertion shows only the two row counts, not the rows' errors, so a failure there does not say which error a row got: make each assertion show every row's case and error, the exit code and the run's stderr. Once that lands, the item waits for the failure to recur.
+## Waiting
+
+- Waits for `test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap` (`tests/test_run_end_to_end.py`) to fail again, because its one failure left no cause behind and the cause cannot be found without one. The test runs six cases under a $0.01 cap and expects one finished row, five `cost cap reached` rows and exit code 1. It failed once in a full test run on a loaded machine, taking 61 s against its usual 12 s, and then passed in 20 runs alone and in three full runs at load 7 – 11. Ruled out: paid runs are serial (`max_samples: 1`), so the cap has no known timing path; the program timeout (300 s) is far above 61 s; and Inspect 0.3.291 writes every buffered sample before it returns the log, whose samples it reads back from that file. Each assertion now shows every row's case, error and note, the exit code and the end of stderr, so the next failure names its cause. A weekly watch searches the test runs of this repository for that failure; when it reports one, this item moves to Active.
 
 ## Icebox
 

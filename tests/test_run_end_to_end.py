@@ -100,7 +100,7 @@ def test_paid_run_refuses_without_cap_and_without_confirmation(tmp_path, monkeyp
     assert "did not match" in capsys.readouterr().err
 
 
-def test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap(tmp_path, monkeypatch):
+def test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-other")
     monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
@@ -128,12 +128,18 @@ def test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap(tmp_pa
         "--out", str(out), "--log-dir", str(tmp_path / "l"),
     ])
     run = json.loads(out.read_text())
+    # This test failed once on a loaded machine and left no cause behind, so every assertion shows the rows.
+    seen = (
+        f"exit {code}; rows (case, error, note): "
+        f"{[(r['case'], r['error'], (r['output'] or {}).get('note')) for r in run['rows']]}; "
+        f"stderr: {capsys.readouterr().err[-2000:]!r}"
+    )
     done = [r for r in run["rows"] if not r["error"]]
     skipped = [r for r in run["rows"] if r["error"] == "cost cap reached"]
-    assert len(done) == 1 and len(skipped) == 5  # paid runs go one at a time, so the cap stops the rest
-    assert all(r["provenance"]["provider"] == "anthropic" for r in done)
-    assert done[0]["output"]["note"] == "Ingmar Bergman."  # the program saw only the anthropic key
-    assert code == 1  # skipped rows count as errors
+    assert len(done) == 1 and len(skipped) == 5, seen  # paid runs go one at a time, so the cap stops the rest
+    assert all(r["provenance"]["provider"] == "anthropic" for r in done), seen
+    assert done[0]["output"]["note"] == "Ingmar Bergman.", seen  # the program saw only the anthropic key
+    assert code == 1, seen  # skipped rows count as errors
 
 
 def make_case(tmp_path, **fields):

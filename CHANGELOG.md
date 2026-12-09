@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.7] - Unreleased
+## [0.4.7] - 2026-12-09
 
 - `fixed_lines` now reads a curly apostrophe (’) as a straight one ('), so a listed heading drops from the note however the program spells its apostrophe. `grounding` and `unsupported` are version 4. A consumer is held at its next roll-out until it rescores its kept outputs; one rescore covers 0.4.6 and 0.4.7.
 

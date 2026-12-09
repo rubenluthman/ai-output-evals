@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.7] - Unreleased
+
+- `fixed_lines` now reads a curly apostrophe (’) as a straight one ('), so a listed heading drops from the note however the program spells its apostrophe. `grounding` and `unsupported` are version 4. A consumer is held at its next roll-out until it rescores its kept outputs; one rescore covers 0.4.6 and 0.4.7.
+
 ## [0.4.6] - 2026-12-09
 
 - Swedish matching inside a longer word now applies to words, never numbers. `terms` is version 2: the term *1000* is no longer found in *10000* and is reported as misspelled. `questions` is version 3: a key with a hyphen or apostrophe, such as *Saint-Exupéry*, now matches its genitive. A consumer is held at its next roll-out until it rescores its kept outputs.

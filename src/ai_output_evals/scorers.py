@@ -373,8 +373,8 @@ SCORERS: dict[str, Scorer] = {
     s.name: s
     for s in (
         Scorer("terms", "2", True, _terms),
-        Scorer("grounding", "3", True, _grounding),
-        Scorer("unsupported", "3", False, _unsupported),
+        Scorer("grounding", "4", True, _grounding),
+        Scorer("unsupported", "4", False, _unsupported),
         Scorer("language", "1", True, _language),
         Scorer("wer", "2", False, _wer),
         Scorer("questions", "3", True, _questions),

@@ -1,6 +1,6 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `questions`, `grounding` and `unsupported` are version `3`; `terms` and `wer` are version `2`; the others, `language` included, are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding` and `unsupported` are version `4`; `questions` is version `3`; `terms` and `wer` are version `2`; the others, `language` included, are version `1`.
 
 Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters), which may hold inner hyphens and apostrophes, or runs of digits. A curly apostrophe (’) reads as a straight one ('), so *O’Neill* and *O'Neill* are the same word; words listed in score details, such as `unsupported`'s names, show the straight form, while quoted sentences keep the note's own text. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
@@ -8,7 +8,7 @@ Text handling is shared. Words are runs of letters (including å, ä, ö and oth
 
 **Named items.** A *name* is a capitalised word of two or more letters that is not the first word of its sentence. An *acronym* is a word of two or more capitals. A *number* is a run of digits. The first word of a sentence is skipped because a capital there proves nothing.
 
-**Fixed lines.** A case may list `fixed_lines`: lines the program writes in every note, such as its section headings. Before `grounding` and `unsupported` read the note, they drop each note line that equals a listed line. A line equals a listed line when the two are the same after removing heading marks (`#`), list markers (`-`, `*`, `+`, `1.`) and surrounding spaces, ignoring case. Only whole lines match: a line that merely contains a listed line, and a heading not in the list, are still checked. The other scorers read the note unchanged.
+**Fixed lines.** A case may list `fixed_lines`: lines the program writes in every note, such as its section headings. Before `grounding` and `unsupported` read the note, they drop each note line that equals a listed line. A line equals a listed line when the two are the same after removing heading marks (`#`), list markers (`-`, `*`, `+`, `1.`) and surrounding spaces, ignoring case, with a curly apostrophe (’) read as a straight one ('). Only whole lines match: a line that merely contains a listed line, and a heading not in the list, are still checked. The other scorers read the note unchanged.
 
 ## Terms
 
@@ -26,7 +26,7 @@ Limit: a term found only as part of a longer wrong word is missing, not misspell
 
 ## Grounding
 
-Score name: `grounding`. Version `3`.
+Score name: `grounding`. Version `4`.
 
 Share of the output's sentences that the sources support. Higher is better. Skipped when the case has no sources, or the output has no sentence with content words.
 
@@ -39,7 +39,7 @@ Prior work: the idea of checking that entities in a summary occur in its source 
 
 ## Unsupported items
 
-Score name: `unsupported`. Version `3`.
+Score name: `unsupported`. Version `4`.
 
 Count of numbers, names and acronyms in the output that the sources lack. Lower is better. Skipped when the case has no sources.
 

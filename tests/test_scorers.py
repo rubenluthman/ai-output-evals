@@ -205,6 +205,13 @@ def test_fixed_line_matching_ignores_marks_spaces_and_case_but_needs_the_whole_l
     assert run("grounding", case, "The nurse talked with Alma.\nExecutive Summary of Zorblat\n").value < 1.0
 
 
+@pytest.mark.parametrize(("listed", "written"), [("The film's themes", "The film’s themes"), ("The film’s themes", "The film's themes")])
+def test_fixed_line_matching_reads_a_curly_apostrophe_as_a_straight_one(listed, written):
+    note = f"The nurse talked with Alma.\n## {written}\n"
+    assert run("grounding", fixed_case([]), note).value < 1.0
+    assert run("grounding", fixed_case([listed]), note).value == 1.0
+
+
 def test_case_without_fixed_lines_scores_as_before():
     assert Case().fixed_lines == []
     note = "# Executive Summary\nThe nurse talked with Alma.\n"
@@ -282,7 +289,7 @@ def keyed(*accepted, language="en", questions=KEYED, key_id="a"):
 
 def test_changed_scorer_versions():
     names = ("terms", "grounding", "unsupported", "wer", "questions")
-    assert [SCORERS[n].version for n in names] == ["2", "3", "3", "2", "3"]
+    assert [SCORERS[n].version for n in names] == ["2", "4", "4", "2", "3"]
 
 
 def test_questions_keyed_right_answer():

@@ -56,8 +56,8 @@ def strip_markup(text: str) -> str:
 
 
 def _line_key(line: str) -> str:
-    """A line without heading marks, list markers and surrounding spaces, lower-cased."""
-    line = _LIST_MARKER.sub("", line.strip())
+    """A line without heading marks, list markers and surrounding spaces, lower-cased, with a curly apostrophe read as a straight one."""
+    line = _LIST_MARKER.sub("", line.strip().replace("\u2019", "'"))
     return _HEADING_MARK.sub("", line).strip().casefold()
 
 

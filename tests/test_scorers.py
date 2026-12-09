@@ -280,8 +280,8 @@ def keyed(*accepted, language="en", questions=KEYED, key_id="a"):
                 answer_key_sha256="f" * 64)
 
 
-def test_questions_version_is_two():
-    assert SCORERS["questions"].version == "2"
+def test_terms_and_questions_versions():
+    assert (SCORERS["terms"].version, SCORERS["questions"].version) == ("2", "3")
 
 
 def test_questions_keyed_right_answer():
@@ -360,8 +360,30 @@ def test_questions_swedish_number_key_does_not_match_inside_a_longer_number():
     assert r.value == 0.0 and r.details["wrong"][0]["problem"] == "wrong_answer"
 
 
-def test_terms_swedish_number_term_still_matches_inside_a_longer_number():
+def test_terms_swedish_number_term_inside_a_longer_number_is_misspelled():
     r = run("terms", Case(language="sv", terms=["1000"]), note="Det kostade 10000 kronor.")
+    assert r.value == 0.0 and r.details["misspelled"] == {"1000": "10000"}
+
+
+@pytest.mark.parametrize(
+    ("term", "note"),
+    [("prästgård", "Hon bodde i prästgården."), ("röst-terapi", "Hon fick röst-terapin.")],
+)
+def test_terms_swedish_one_word_term_inside_inflected_word(term, note):
+    assert run("terms", Case(language="sv", terms=[term]), note=note).value == 1.0
+
+
+def test_terms_english_term_inside_longer_word_fails():
+    r = run("terms", Case(terms=["Norway"]), note="A Norwayish village.")
+    assert r.value == 0.0
+
+
+@pytest.mark.parametrize(
+    ("key", "answer"),
+    [("Saint-Exupéry", "Det är Saint-Exupérys bok."), ("O'Neill", "Det är O'Neills pjäs.")],
+)
+def test_questions_swedish_hyphen_or_apostrophe_key_inside_inflected_word(key, answer):
+    r = run("questions", keyed(key, language="sv"), answers=[{"id": "a", "answer": answer}])
     assert r.value == 1.0
 
 

@@ -144,18 +144,15 @@ def _windows(tokens: list[str], n: int) -> list[list[str]]:
     return [tokens[i : i + n] for i in range(len(tokens) - n + 1)]
 
 
-def _contains_phrase(out_tokens: list[str], phrase_tokens: list[str], language: str, letters_only: bool = False) -> bool:
+def _contains_phrase(out_tokens: list[str], phrase_tokens: list[str], language: str) -> bool:
     """True when the phrase's words are a run of consecutive output words (both lower-cased).
 
-    A Swedish one-word phrase of four or more characters also matches inside a longer output word;
-    with ``letters_only`` the phrase must be all letters (``questions``: key 1000 is not found in 10000).
-    Shared by ``terms`` and ``questions``.
+    A Swedish one-word phrase of four or more characters also matches inside a longer output word, unless
+    it is a number (1000 is not found in 10000). Shared by ``terms`` and ``questions``.
     """
     if any(w == phrase_tokens for w in _windows(out_tokens, len(phrase_tokens))):
         return True
-    if language == "sv" and len(phrase_tokens) == 1 and len(phrase_tokens[0]) >= 4:
-        if letters_only and not phrase_tokens[0].isalpha():
-            return False
+    if language == "sv" and len(phrase_tokens) == 1 and len(phrase_tokens[0]) >= 4 and not is_number(phrase_tokens[0]):
         return any(phrase_tokens[0] in tok for tok in out_tokens)
     return False
 
@@ -291,8 +288,7 @@ def _questions(case: Case, out: Output):
                 wrong.append({"id": q["id"], "problem": "missed_answer"})
                 continue
             out_tokens = [w.lower() for w in words(text)]
-            if any(_contains_phrase(out_tokens, [w.lower() for w in words(k)], case.language, letters_only=True)
-                for k in key[q["id"]]):
+            if any(_contains_phrase(out_tokens, [w.lower() for w in words(k)], case.language) for k in key[q["id"]]):
                 ok += 1
             else:
                 wrong.append(
@@ -379,12 +375,12 @@ def _structure_error(case: Case, out: Output):
 SCORERS: dict[str, Scorer] = {
     s.name: s
     for s in (
-        Scorer("terms", "1", True, _terms),
+        Scorer("terms", "2", True, _terms),
         Scorer("grounding", "2", True, _grounding),
         Scorer("unsupported", "2", False, _unsupported),
         Scorer("language", "1", True, _language),
         Scorer("wer", "1", False, _wer),
-        Scorer("questions", "2", True, _questions),
+        Scorer("questions", "3", True, _questions),
         Scorer("citations", "1", True, _citations),
         Scorer("structure_f1", "1", True, _structure),
         Scorer("structure_error", "1", False, _structure_error),

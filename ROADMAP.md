@@ -2,11 +2,6 @@
 
 ## Active
 
-- One rule for the Swedish inside-word match of `terms` and `questions`. A Swedish one-word term or accepted answer of four or more characters also counts when it sits inside a longer output word, so *prästgård* is found in *prästgården*. The two scorers apply this through `_contains_phrase` in `scorers.py` with different limits, and each limit is wrong in one case:
-  - `terms` applies it to numbers too: the term *1000* is found in *10000*, so a wrong number is reported as spelled right. `docs/scorers.md` describes this as intended.
-  - `questions` applies it only to keys of letters alone (`letters_only`, `str.isalpha()`), so a hyphen or apostrophe stops it: the key *Saint-Exupéry* fails against *Saint-Exupérys bok*, a plain Swedish genitive, though the doc promises the match to any word "with four or more letters".
-
-  The tokenizer (`text.words`) keeps numbers and words apart (*1800-talet* gives *1800* and *talet*), so a token is either a number or letters with inner hyphens and apostrophes. The fix is one rule for both scorers: the inside-word match applies to a word, never to a number. `terms` goes to version 2 and `questions` to version 3 (ADR-0004), and consumers rescore their kept outputs once, in one release. No example case holds a number term or a hyphenated key, so no expected score changes.
 - Find why `test_paid_run_with_exact_phrase_passes_only_that_key_and_stops_at_cap` (`tests/test_run_end_to_end.py`) failed once. The test runs six cases under a $0.01 cap and expects one finished row, five `cost cap reached` rows and exit code 1. It failed in one full test run on a loaded machine, taking 61 s against its usual 12 s; the assertion text was not kept. It then passed in 20 runs alone and in three full runs at load 7 – 11. Ruled out so far: paid runs are serial (`max_samples: 1`), so the cap has no known timing path; the program timeout (300 s) is far above 61 s; and Inspect 0.3.291 writes every buffered sample before it returns the log, whose samples it reads back from that file, so no sample is dropped from the returned log. Its first assertion shows only the two row counts, not the rows' errors, so a failure there does not say which error a row got: make each assertion show every row's case and error, the exit code and the run's stderr. Once that lands, the item waits for the failure to recur.
 
 ## Icebox

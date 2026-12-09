@@ -1,6 +1,6 @@
 # Scorers
 
-Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `grounding`, `unsupported` and `questions` are version `2`; the others, `language` and `wer` included, are version `1`.
+Every scorer is deterministic, free, offline and label-free: it needs the case's sources and the program's output, nothing else (`wer` needs the optional `jiwer`). Each has a name and a version; the version changes whenever the definition changes, and numbers from different versions are never compared. `questions` is version `3`; `terms`, `grounding` and `unsupported` are version `2`; the others, `language` and `wer` included, are version `1`.
 
 Text handling is shared. Words are runs of letters (including å, ä, ö and other accented letters) or digits. Content words are lower-cased words of three or more letters that are not stopwords for the language (`en` or `sv`) and not numbers. Sentences end at `.`, `!` or `?` followed by whitespace, and at line breaks. Citation markers, list markers and heading marks are removed first.
 
@@ -12,12 +12,12 @@ Text handling is shared. Words are runs of letters (including å, ä, ö and oth
 
 ## Terms
 
-Score name: `terms`.
+Score name: `terms`. Version `2`.
 
 Share of the case's domain terms that appear spelled right. Higher is better. Skipped when the case lists no terms. A case whose terms include one without a word, such as an empty or punctuation-only entry, is refused when it loads.
 
 - Each term is compared with every window of the same number of words in the output, ignoring case.
-- *Correct*: a window equals the term (Swedish single words of four or more characters also count when contained in a longer output word, so the term *1000* is found in *10000*).
+- *Correct*: a window equals the term (a Swedish single word of four or more characters, with any hyphens and apostrophes inside it counted, also counts when contained in a longer output word; a number does not, so the term *1000* is not found in *10000*).
 - *Misspelled*: no exact match, but a window is within edit distance 1 (terms shorter than eight characters) or 2 (longer) of the term. The found spelling is reported.
 - *Missing*: anything else.
 - Value = correct / number of terms. Details list the three groups.
@@ -82,7 +82,7 @@ Prior work: word error rate as used in speech recognition evaluation, computed b
 
 ## Questions
 
-Score name: `questions`. Version `2`.
+Score name: `questions`. Version `3`.
 
 Share of the case's `?` questions that are right. Higher is better. Skipped when the case lists no questions.
 
@@ -93,7 +93,7 @@ Share of the case's `?` questions that are right. Higher is better. Skipped when
 
 **Answer key.** `answer_key.json` sits beside `case.json`: `{"q1": ["Liv Ullmann", "Ullmann"]}`, a question id to a non-empty list of accepted answers, each with at least one word. The ids must be answerable questions of the case. A malformed file is refused when the case loads, and a `Case` built in code with a malformed `answer_key` is refused the same way. The key is not part of the case's `input_sha256`, so a key can be corrected and the kept outputs rescored without a new run (ADR-0006). A program must not read it.
 
-**Matching.** The answer's words and each accepted answer's words go through the shared word rule and are lower-cased. An accepted answer matches when its words appear as a run of consecutive words in the answer. A Swedish accepted answer of one word with four or more letters also matches inside a longer answer word (*prästgård* in *prästgården*); a key with digits, such as *1000*, matches only a whole word, not *10000*. Otherwise this is the rule `terms` uses for a correct term. An answer that repeats the question is simply wrong against a key, and counts as answered on an unanswerable question.
+**Matching.** The answer's words and each accepted answer's words go through the shared word rule and are lower-cased. An accepted answer matches when its words appear as a run of consecutive words in the answer. A Swedish accepted answer of one word with four or more characters, with any hyphens and apostrophes inside it counted, also matches inside a longer answer word (*prästgård* in *prästgården*); a number, such as *1000*, matches only a whole word, not *10000*. Otherwise this is the rule `terms` uses for a correct term. An answer that repeats the question is simply wrong against a key, and counts as answered on an unanswerable question.
 
 Prior work: Adlakha et al., *Evaluating Correctness and Faithfulness of Instruction-Following Models for Question Answering* (TACL 2024), find that token recall, the share of the reference answer's tokens found in the response, agrees with human judgement better than exact match for verbose answers and does not penalise extra words; this is its strict form (all tokens, in order). Kamalloo et al., *Evaluating Open-Domain Question Answering in the Era of Large Language Models* (ACL 2023), find that lexical matching against one gold answer misses correct answers worded differently, hence a list of accepted answers.
 

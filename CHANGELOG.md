@@ -2,6 +2,8 @@
 
 ## [0.4.6] - Unreleased
 
+- Swedish matching inside a longer word now applies to words, never numbers. `terms` is version 2: the term *1000* is no longer found in *10000* and is reported as misspelled. `questions` is version 3: a key with a hyphen or apostrophe, such as *Saint-Exupéry*, now matches its genitive. A consumer is held at its next roll-out until it rescores its kept outputs.
+
 ## [0.4.5] - 2026-12-09
 
 - `questions` is version 2: a case may hold an `answer_key.json` of accepted answers, and an answerable question counts only when its answer contains one (`wrong_answer` otherwise). A question without a key scores as before and is listed as `unchecked`. The key is outside the case hash, so `rescore` applies a corrected key to kept outputs. A consumer is held at its next roll-out until it rescores.

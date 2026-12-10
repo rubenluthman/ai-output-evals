@@ -139,7 +139,7 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 
 ## Output
 
-`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
+`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`, or to the folder `--log-dir` names; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
 
 A program that cannot start (not found, not executable) gives each of its rows the error `cannot start '<program>': <reason>`. If anything else stops the run part way, every case and repeat that never ran still gets a row, with the error `not run: the run stopped after an error`, and `run` prints `run stopped early: <reason>`. `run` exits 1 when any row has an error, so `baseline` leaves those rows out with a warning. `baseline` refuses a run where every row has an error and exits 2, leaving any earlier baseline in place, because an empty baseline would pass every later run.
 
@@ -150,6 +150,10 @@ The run file also says which set it holds (`held_out`) and lists the ids of the 
 A changed case gets the same treatment. Each run row carries `answer_key_sha256` (null without an answer key), and `baseline` keeps a fingerprint of each case's file hashes and key hash (`case_hashes`). When `compare` finds a worse or better score whose fingerprint differs from the baseline's, it keeps the status and ends the line with `case changed since the baseline`; the summary counts those scores and says to rebuild the baseline, or rescore the kept outputs, if the case change was intended. A baseline without `case_hashes` gives no mark. The reason is in [docs/adr/0006-answer-key-and-case-hashes.md](docs/adr/0006-answer-key-and-case-hashes.md).
 
 Use `--parallel N` to run at most N programs at once, repeats included. `--parallel 1` runs them strictly one after another, which a program that loads a large local model needs. N must be 1 or more. Without the option, Inspect decides how many run at once. A paid run always goes one at a time, so `--paid` with `--parallel` above 1 is refused.
+
+Each program may run for 300 seconds; `--timeout SECONDS` changes the limit. A program still running at the limit is stopped, and its row gets the error `exit -1: timed out`.
+
+`compare` calls a score worse or better only when its mean moved by more than both `--tolerance` (default 0) and twice the larger standard deviation of the repeats in the run or the baseline, so repeat noise does not count as change. A smaller move is `same`.
 
 ## Comparing over time
 
@@ -178,7 +182,7 @@ By default every API-key-like environment variable (`*_API_KEY`, `*_TOKEN`, `*SE
 ai-output-evals run cases/ --cmd "my-program {case} {out}" --paid anthropic --model claude-sonnet-5-5 --max-cost 2.00
 ```
 
-It prints a rough estimate from a dated price table (`ai-output-evals prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
+It prints a rough estimate from a dated price table (`ai-output-evals prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The estimate assumes 4,000 output tokens per run; set `--est-output-tokens N` to what your program writes. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/adr/0001-money-guard.md](docs/adr/0001-money-guard.md).
 
 ## Using the `inspect` command
 

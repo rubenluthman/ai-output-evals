@@ -1,6 +1,8 @@
 # Roadmap
 
-## Active
+## Active for consumers
+
+## Active in the package
 
 - Every end-to-end test in `tests/test_run_end_to_end.py` names its cause when it fails, not only the paid-run test under Waiting. That test is stuck because its one failure left no cause behind, and the file's other runs through Inspect are no better placed: `test_one_row_per_case_condition_and_repeat`, `test_planted_error_shows_in_scores_and_compare_flags_it`, the held-out runs and the parallel runs assert an exit code or a row count with no message, so a one-off failure there under load would stall the same way. Move the paid-run test's message (exit code, each row's case, error and note, the end of stderr) into one helper beside `run_cli`, and pass it to every assertion on a run's exit code or rows. Widen the `paid-run-test-watch` search from that one test to any `FAILED tests/test_run_end_to_end.py::` line. Done when no assertion in the file on a run's exit code or rows lacks the message. Must not break: the pass count, and the file's run time, which should not move (not measured). Prior work: searched 2026-12-10, none found. The nearest, `pytest-rerunfailures` (`pytest-dev/pytest-rerunfailures`, license not detected by GitHub, pushed 2026-12-09), reruns a failed test and does not record why it failed, so it would hide the cause this item wants kept.
 

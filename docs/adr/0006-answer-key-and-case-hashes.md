@@ -3,7 +3,7 @@ Status: Active · 2026-12-08
 
 ## Decision
 
-A case's accepted answers live in their own optional file, `answer_key.json`, beside `case.json`. The file is not part of the case's `input_sha256`; its own SHA-256 is recorded on each run row (`answer_key_sha256`). The `questions` score checks an answer against the key, and the program must not read the file. `compare` marks a worse or better score `case changed since the baseline` when the case files or the key differ from the baseline's, using a fingerprint of both hashes kept in the baseline as `case_hashes`; the mark leaves the exit code alone, as for a changed prompt. Formats are in the README ("Case folder format", "Program contract", "Output") and `ARCHITECTURE.md`; the score is in `docs/scorers.md`.
+A case's accepted answers live in their own optional file, `answer_key.json`, beside `case.json`. The file is not part of the case's `input_sha256`; its own SHA-256 is recorded on each run row (`answer_key_sha256`). The `questions` score checks an answer against the key, and the program must not read the file. `compare` marks a worse or better score `case changed since the baseline` when the case files or the key differ from the baseline's, using a fingerprint of both hashes kept in the baseline as `case_hashes`; the mark leaves the exit code alone, as for a changed prompt. Formats are in `docs/cases.md` ("Case folder format") and `docs/running.md` ("Program contract", "Output") and `ARCHITECTURE.md`; the score is in `docs/scorers.md`.
 
 ## Why
 

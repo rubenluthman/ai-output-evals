@@ -19,7 +19,7 @@ Undoing this would lose data: kept outputs cannot be made again identically.
 
 - **A smaller baseline.** A consumer that keeps outputs commits a larger file, or has to store it somewhere else on purpose.
 - **Automatic rescoring in the release gate.** The gate reads source at a tag without importing it, and scoring needs the package installed at that tag. The consumer's own step runs `rescore`.
-- **Enforcement of one release per study.** The package cannot know what a study is; the rule is written in the README.
+- **Enforcement of one release per study.** The package cannot know what a study is; the rule is written in `docs/running.md` ("Comparing over time").
 
 ## Revisit if
 

@@ -3,7 +3,7 @@ Status: Active · 2026-12-08
 
 ## Decision
 
-A case can be marked held out in its `case.json`; every other case is an everyday case. A run covers one set: the everyday cases by default, the held-out cases only when asked. Each set has its own baseline, every run, baseline and outputs file records its set, and `compare` refuses to compare files of different sets. A case that moved to the other set is reported as moved, not missing, and its kept outputs are left out of a rescore instead of refused. The field, the flag and the file fields are described in the README ("Held-out cases") and the contracts table in `ARCHITECTURE.md`.
+A case can be marked held out in its `case.json`; every other case is an everyday case. A run covers one set: the everyday cases by default, the held-out cases only when asked. Each set has its own baseline, every run, baseline and outputs file records its set, and `compare` refuses to compare files of different sets. A case that moved to the other set is reported as moved, not missing, and its kept outputs are left out of a rescore instead of refused. The field, the flag and the file fields are described in `docs/cases.md` ("Held-out cases") and the contracts table in `ARCHITECTURE.md`.
 
 ## Why
 

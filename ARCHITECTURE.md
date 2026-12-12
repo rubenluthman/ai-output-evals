@@ -30,9 +30,13 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 
 | Boundary | Reader | Format |
 |---|---|---|
-| Case folder | Case authors | `case.json` plus files, see README |
+| Case folder | Case authors | `case.json` plus files, see [docs/cases.md](docs/cases.md) |
 | `answer_key.json` | Case authors | Optional, beside `case.json`: question id to a list of accepted answers. Outside `input_sha256`; its SHA-256 is `Case.answer_key_sha256`. Programs must not read it. See ADR-0006 |
-| `output.json` | Program authors | `note`, `answers`, `transcript`, `meta`, see README |
+| `output.json` | Program authors | `note`, `answers`, `transcript`, `meta`, see [docs/running.md](docs/running.md#program-contract) |
 | `run.json` | Analysts | schema `ai-output-evals-run-1`; rows carry `output` (optional, absent in files from before 0.4.2) and `answer_key_sha256` (optional, null without a key); optional `held_out` (the set the run holds, absent means everyday) and `left_out` (case ids in the other set, absent means none) |
 | `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; entries carry `prompt_hashes` and optional `case_hashes` (sorted fingerprints of a case's `input_sha256` and answer key hash, ADR-0006); optional `outputs` holds the name and SHA-256 of the kept outputs file; optional `held_out`, copied from the run (absent means everyday) |
 | Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance; optional `held_out`, copied from the run (absent means everyday). Opt-in, see ADR-0002 |
+
+## Release gate
+
+`scripts/consumers-gate --to <tag> --pins <file> --baseline <path>` is the gate for the shared commit-checks `roll-out`. For each consumer in the pins report (`commit-checks pins --json`) that loads this package, it compares the `scorer_versions` in the consumer's baseline (`<consumer path>/<path>`) with the scorers defined at `<tag>`, read with `git show`. It prints `{"<consumer>": {"decision": "go" | "hold", "reason": "..."}}`. A consumer is held when a scorer version changed, a scorer the baseline records was removed, or the baseline can't be read. A scorer that is new in the release holds no one: `compare` checks only the scorers the baseline names and lists new scores as new. The reason says "rescore the kept outputs" when the baseline names an outputs file (see "Comparing over time" in [docs/running.md](docs/running.md#comparing-over-time)), and "rebuild the baseline" otherwise. It exits 1 and holds everyone when the tag or the pins file can't be read.

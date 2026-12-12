@@ -8,6 +8,6 @@ Deterministic scorers, a command runner and a baseline diff for AI output, as an
 - Run, baseline and outputs files keep their schema names (ADR-0003): an added optional field keeps the name; any other shape change gets a new name and a reader for the old one. Readers must ignore fields they do not know.
 - The money guard (`src/ai_output_evals/guard.py`, ADR-0001) must keep programs keyless by default. Do not add a way to skip the typed confirmation.
 - Add words to the prose rules by releasing the shared house-style package, not by an inline list here.
-- This repository is written to be made public. Never put a private project name, a person's name, a school or course name, a research topic, a home path or an email address in any file, commit message or tag. Private words belong in a local list outside the repository, which the check reads.
+- This repository is public. Never put a private project name, a person's name, a school or course name, a research topic, a home path or an email address in any file, commit message or tag. Private words belong in a local list outside the repository, which the check reads.
 - Use the GitHub noreply address for commits. Tags are immutable.
 - Releases reach consumers through the shared commit-checks roll-out; never edit a consumer or file an item there. Never run a consumer's evaluation as part of a release: runs are the consumer's own step, and some cost money.

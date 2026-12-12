@@ -2,7 +2,7 @@
 
 The package checks the output of programs that use AI: it runs any command-line program over a folder of saved examples, scores what comes out, and compares a run with a committed baseline.
 
-It is an extension for [Inspect AI](https://inspect.aisi.org.uk/) (MIT licence, UK AI Security Institute), which does the running, repeating and logging. The scorers are plain Python with no dependencies and work without Inspect. Nothing here calls a model, so a run costs nothing unless you opt in to a paid provider (see [Money guard](#money-guard)).
+It is an extension for [Inspect AI](https://inspect.aisi.org.uk/) (MIT license, UK AI Security Institute), which does the running, repeating and logging. The scorers are plain Python with no dependencies and work without Inspect. Nothing here calls a model, so a run costs nothing unless you opt in to a paid provider (see [Money guard](#money-guard)).
 
 What it adds to Inspect:
 
@@ -219,6 +219,6 @@ See [AGENTS.md](AGENTS.md) for the rules every change follows and [ARCHITECTURE.
 This project follows a shared house style for wording, punctuation, and headings. It asks for concrete properties instead of claims of quality, and for facts instead of filler. Parenthetical breaks require a spaced en dash ( – ) instead of an em dash, following Swedish and British typographic standards. Headings use sentence case, as in American technical style guides. [Vale](https://vale.sh) enforces these checks via the [house-style](https://github.com/rubenluthman/house-style) package, and each rule's message gives its reason.
 <!-- house-style-paragraph:end -->
 
-## Licence
+## License
 
 MIT. See [LICENSE](LICENSE).

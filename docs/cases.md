@@ -66,7 +66,7 @@ ai-output-evals baseline held-out.json -o baseline-held-out.json   # once, then 
 ai-output-evals compare held-out.json baseline-held-out.json       # before a release
 ```
 
-`compare` refuses a run and a baseline of different sets. To move a case, edit its `held_out`, then rebuild each set's baseline the next time you run that set: one drops the case and the other gains it. Until then, `compare` reports a case that left as `MOVED` rather than `MISSING`, which does not fail the comparison, and `rescore` leaves its kept outputs out with a warning, refusing when every kept output has moved. The reasons are in [docs/adr/0005-held-out-cases.md](adr/0005-held-out-cases.md).
+`compare` refuses a run and a baseline of different sets. To move a case, edit its `held_out`, then rebuild each set's baseline the next time you run that set: one drops the case and the other gains it. Until then, `compare` reports a case that left as `MOVED` rather than `MISSING`, which does not fail the comparison, and `rescore` leaves its kept outputs out with a warning, refusing when every kept output has moved. The reasons are in [docs/decisions/005-held-out-cases.md](decisions/005-held-out-cases.md).
 
 Moves go one way in practice. A held-out case whose failures you have studied is spent: move it to the everyday set and write a fresh case to replace it. An everyday case has been tuned against, so it cannot become held out honestly.
 

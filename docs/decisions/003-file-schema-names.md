@@ -9,7 +9,7 @@ Today a reader accepts exactly one name per file and refuses any other with an e
 
 ## Why
 
-Consumers commit baseline files and compare every new run against them, and kept outputs cannot be made again identically (ADR-0002). A file that a new release can no longer read forces a rebuild: new runs, and so time or money, and the old and new scores are no longer comparable.
+Consumers commit baseline files and compare every new run against them, and kept outputs cannot be made again identically (D-002). A file that a new release can no longer read forces a rebuild: new runs, and so time or money, and the old and new scores are no longer comparable.
 
 Undoing this would make committed baselines unreadable, so their comparisons would need a rebuild that can cost money.
 

@@ -22,7 +22,7 @@
 1. `ai-output-evals run` builds the task. For a paid run the task constructor shows the estimate and requires the typed confirmation, then builds the program environment with keys removed.
 2. Inspect runs one sample per case and repeat. The solver starts the program with exactly the guard's environment (`run_program`, not Inspect's `subprocess` helper, which adds the parent environment back), reads `output.json` and records provenance.
 3. The scorer calls the pure scorers and stores values, versions and details in the sample's score.
-4. `export.py` writes `run.json`, one row per case, condition and repeat. `ai-output-evals baseline` summarises it; `ai-output-evals compare` checks a run against the summary. With `--keep-outputs`, `baseline` also writes the rows' outputs to their own file, and `ai-output-evals rescore` turns that file back into a run file with the installed scorers (ADR-0002).
+4. `export.py` writes `run.json`, one row per case, condition and repeat. `ai-output-evals baseline` summarises it; `ai-output-evals compare` checks a run against the summary. With `--keep-outputs`, `baseline` also writes the rows' outputs to their own file, and `ai-output-evals rescore` turns that file back into a run file with the installed scorers (D-002).
 
 Inspect is used with the `mockllm` model because the solver never calls a model; the program under test does whatever it does outside Inspect.
 
@@ -31,11 +31,11 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 | Boundary | Reader | Format |
 |---|---|---|
 | Case folder | Case authors | `case.json` plus files, see [docs/cases.md](docs/cases.md) |
-| `answer_key.json` | Case authors | Optional, beside `case.json`: question id to a list of accepted answers. Outside `input_sha256`; its SHA-256 is `Case.answer_key_sha256`. Programs must not read it. See ADR-0006 |
+| `answer_key.json` | Case authors | Optional, beside `case.json`: question id to a list of accepted answers. Outside `input_sha256`; its SHA-256 is `Case.answer_key_sha256`. Programs must not read it. See D-006 |
 | `output.json` | Program authors | `note`, `answers`, `transcript`, `meta`, see [docs/running.md](docs/running.md#program-contract) |
 | `run.json` | Analysts | schema `ai-output-evals-run-1`; rows carry `output` (optional, absent in files from before 0.4.2) and `answer_key_sha256` (optional, null without a key); optional `held_out` (the set the run holds, absent means everyday) and `left_out` (case ids in the other set, absent means none) |
-| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; entries carry `values` (each repeat's score, absent before 0.5.0), `prompt_hashes` and optional `case_hashes` (sorted fingerprints of a case's `input_sha256` and answer key hash, ADR-0006); optional `outputs` holds the name and SHA-256 of the kept outputs file; optional `held_out`, copied from the run (absent means everyday) |
-| Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance; optional `held_out`, copied from the run (absent means everyday). Opt-in, see ADR-0002 |
+| `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; entries carry `values` (each repeat's score, absent before 0.5.0), `prompt_hashes` and optional `case_hashes` (sorted fingerprints of a case's `input_sha256` and answer key hash, D-006); optional `outputs` holds the name and SHA-256 of the kept outputs file; optional `held_out`, copied from the run (absent means everyday) |
+| Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance; optional `held_out`, copied from the run (absent means everyday). Opt-in, see D-002 |
 
 ## Release gate
 

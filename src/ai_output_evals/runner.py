@@ -117,7 +117,7 @@ def load_case(path: str | Path) -> CaseFolder:
 
 
 def _load_answer_key(file: Path, questions: list[dict[str, Any]]) -> dict[str, list[str]]:
-    """The accepted answers per question id. Not part of ``input_sha256`` (ADR-0006)."""
+    """The accepted answers per question id. Not part of ``input_sha256`` (D-006)."""
     try:
         key = json.loads(file.read_text(encoding="utf-8"))
     except ValueError as e:
@@ -164,7 +164,7 @@ def set_name(held_out: bool) -> str:
 def select_cases(root: str | Path, held_out: bool = False) -> tuple[list[CaseFolder], list[str]]:
     """The cases of one set under ``root``, and the ids left out because they are in the other set.
 
-    Raises ValueError when the chosen set is empty (ADR-0005).
+    Raises ValueError when the chosen set is empty (D-005).
     """
     folders = find_cases(root)
     if not folders:

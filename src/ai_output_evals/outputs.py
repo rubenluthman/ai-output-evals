@@ -2,7 +2,7 @@
 
 ``baseline --keep-outputs`` writes the outputs of a run to their own file, so a later release can score
 the same outputs again with ``rescore``. The file is opt-in because a baseline of real recordings must
-never pick up private outputs by default (ADR-0002).
+never pick up private outputs by default (D-002).
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def rescore(
     """Score every kept output with this release's scorers.
 
     Returns the run rows, and the ids of the cases left out because they have moved to the other set
-    since the outputs were kept (ADR-0005).
+    since the outputs were kept (D-005).
     """
     if baseline is not None:
         kept = baseline.get("outputs")

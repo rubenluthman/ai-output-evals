@@ -4,9 +4,9 @@ A run file (``ai-output-evals run`` writes it) holds one row per case, condition
 run as a mean and spread per condition, case and score, and keeps each repeat's own value. ``compare``
 judges each (condition, score) once over all the cases both sides hold, with a shuffle test that moves values
 between baseline and run only within a case, and calls it worse or better only when p < 0.01 and the change
-exceeds the tolerance (ADR-0007). A baseline without per-repeat values is judged case by case against twice
+exceeds the tolerance (D-007). A baseline without per-repeat values is judged case by case against twice
 the larger spread. Scores whose versions differ are never compared, and neither are everyday cases with
-held-out cases (ADR-0005).
+held-out cases (D-005).
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def prompt_hashes(rows: list[dict[str, Any]]) -> dict[tuple[str, str], list[str]
 
 
 def case_fingerprint(row: dict[str, Any]) -> str | None:
-    """SHA-256 of the case files' hashes and the answer key's hash together (ADR-0006).
+    """SHA-256 of the case files' hashes and the answer key's hash together (D-006).
 
     None when the row has no ``input_sha256`` to start from. A row from before ``answer_key_sha256``
     counts as having no key.
@@ -153,7 +153,7 @@ def smallest_p(pools: list[tuple[list[float], list[float]]]) -> float:
 
 
 def shuffle_p(pools: list[tuple[list[float], list[float]]], exact_limit: int = SHUFFLES) -> float:
-    """Two-sided p of the mean change, shuffling baseline and run labels within each case only (ADR-0007)."""
+    """Two-sided p of the mean change, shuffling baseline and run labels within each case only (D-007)."""
     observed = abs(mean_change(pools)) - _TIE
     total = labelings(pools)
     if total <= exact_limit:

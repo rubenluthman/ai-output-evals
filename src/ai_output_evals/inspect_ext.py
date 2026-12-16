@@ -25,7 +25,7 @@ async def run_program(argv: list[str], env: dict[str, str], timeout: float) -> t
     """Run the program with exactly ``env`` and return its exit code and the end of its stderr.
 
     Not Inspect's ``subprocess`` helper: it lays ``env`` over ``os.environ``, which would hand the program
-    every key the guard removed (ADR-0001). A timeout cancels the run, and cancelling kills the process.
+    every key the guard removed (D-001). A timeout cancels the run, and cancelling kills the process.
     """
     with anyio.fail_after(timeout):
         done = await anyio.run_process(argv, env=env, check=False, stdin=DEVNULL, stdout=DEVNULL)
@@ -58,7 +58,7 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
                 collected = collect_output(out_dir)
         except BaseException:
             # The program may have spent money before it failed, so charge the estimate as for a run
-            # that reports no tokens (ADR-0001).
+            # that reports no tokens (D-001).
             ledger.record(None)
             raise
         ledger.record(collected.meta)

@@ -7,9 +7,9 @@ A case's accepted answers live in their own optional file, `answer_key.json`, be
 
 ## Why
 
-Kept outputs can be scored again only while a case's `input_sha256` matches (ADR-0002). A key edit is the most common change to a case after reading outputs, for example accepting "Ullmann" alone. With the key in `case.json`, each such edit would refuse every kept output and force a new run, which costs money for a paid run. A separate file lets `rescore` apply a corrected key in seconds. A key in `case.json` would also sit in the program's hands, since the program reads that file for its questions.
+Kept outputs can be scored again only while a case's `input_sha256` matches (D-002). A key edit is the most common change to a case after reading outputs, for example accepting "Ullmann" alone. With the key in `case.json`, each such edit would refuse every kept output and force a new run, which costs money for a paid run. A separate file lets `rescore` apply a corrected key in seconds. A key in `case.json` would also sit in the program's hands, since the program reads that file for its questions.
 
-The price is that a rescore with an edited key changes scores of unchanged outputs, and an edited `case.json` already changed scores without any warning. Marking the change in `compare` tells a reader that the case moved, not the program. ADR-0003 allows the added optional fields.
+The price is that a rescore with an edited key changes scores of unchanged outputs, and an edited `case.json` already changed scores without any warning. Marking the change in `compare` tells a reader that the case moved, not the program. D-003 allows the added optional fields.
 
 Undoing this would break something people rely on: kept outputs of paid runs could no longer be scored again after a key edit, and a score change from an edited case would again look like a program change.
 

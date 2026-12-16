@@ -7,7 +7,7 @@ Every scorer carries a version, and any change to what it computes raises that v
 
 ## Why
 
-Consumers commit baselines and compare every new run against them by scorer version. If a definition changed under the same version, the comparison would report a program change that is really a scorer change, and no one would know the old numbers no longer mean the same thing. A raised version makes the mismatch an error, and the consumer then rescores kept outputs (ADR-0002) or rebuilds the baseline, which means new runs that can cost money.
+Consumers commit baselines and compare every new run against them by scorer version. If a definition changed under the same version, the comparison would report a program change that is really a scorer change, and no one would know the old numbers no longer mean the same thing. A raised version makes the mismatch an error, and the consumer then rescores kept outputs (D-002) or rebuilds the baseline, which means new runs that can cost money.
 
 Undoing this would cost money: a consumer would act on false changes, and a baseline found to mix definitions later has to be rebuilt with new runs.
 

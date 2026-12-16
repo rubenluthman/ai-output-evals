@@ -1,4 +1,4 @@
-"""The money guard. See docs/adr/0001-money-guard.md for why it exists.
+"""The money guard. See docs/decisions/001-money-guard.md for why it exists.
 
 1. Every program runs with API-key-like environment variables removed.
 2. A paid run needs a provider, a model with a known price, a positive cap, and a confirmation typed by

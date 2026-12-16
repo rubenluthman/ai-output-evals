@@ -1,0 +1,8 @@
+r1 K
+r2 K
+r3 E
+r4 S
+r5 N
+r6 S
+r7 N
+r8 E

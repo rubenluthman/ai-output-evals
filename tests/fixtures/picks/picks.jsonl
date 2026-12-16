@@ -1,0 +1,8 @@
+{"id": "r1", "note": "kept", "ab": {"keep": 0.8, "swap": 0.1, "skip": 0.1}, "ba": {"skip": 0.1, "swap": 0.1, "keep": 0.8}}
+{"id": "r2", "ab": {"keep": 0.2, "swap": 0.7, "skip": 0.1}, "ba": {"swap": 0.3, "keep": 0.6, "skip": 0.1}}
+{"id": "r3", "ab": {"keep": 0.1, "swap": 0.2, "skip": 0.7}, "ba": {"skip": 0.5, "swap": 0.4, "keep": 0.1}}
+{"id": "r4", "ab": {"swap": 0.4, "keep": 0.4, "skip": 0.2}, "ba": {"keep": 0.2, "swap": 0.7, "skip": 0.1}}
+{"id": "r5", "ab": {"keep": 0.0, "swap": 0.0, "skip": 1.0}, "ba": {"skip": 1.0, "swap": 0.0, "keep": 0.0}}
+{"id": "r6", "ab": {"keep": 0.25, "swap": 0.65, "skip": 0.1}, "ba": {"swap": 0.35, "keep": 0.55, "skip": 0.1}}
+{"id": "r7", "ab": {"keep": 0.9, "swap": 0.05, "skip": 0.05}, "ba": {"keep": 0.1, "swap": 0.1, "skip": 0.8}}
+{"id": "r8", "ab": {"keep": 0.35, "swap": 0.55, "skip": 0.1}, "ba": {"swap": 0.55, "keep": 0.35, "skip": 0.1}}

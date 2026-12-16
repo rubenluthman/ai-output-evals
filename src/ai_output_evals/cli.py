@@ -1,4 +1,4 @@
-"""Command line: ``ai-output-evals run | check | score | baseline | rescore | compare | prices``."""
+"""Command line: ``ai-output-evals run | check | score | baseline | rescore | compare | picks | prices``."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__, guard
 from . import outputs as kept
+from . import picks
 from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
 from .runner import case_paths, duplicate_ids, load_case, set_name
@@ -156,6 +157,47 @@ def _cmd_compare(a: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _named(option: str, text: str) -> tuple[str, str]:
+    name, sep, value = text.partition("=")
+    if not (name and sep and value):
+        raise picks.PicksError(f"{option} {text}: expected NAME=VALUE")
+    return name, value
+
+
+def _pair(option: str, text: str) -> tuple[str, str]:
+    parts = text.split(",")
+    if len(parts) != 2 or not all(parts):
+        raise picks.PicksError(f"{option} {text}: expected two variants as v1,v2")
+    return parts[0], parts[1]
+
+
+def _cmd_picks(a: argparse.Namespace) -> int:
+    try:
+        try:
+            cutoffs = tuple(float(c) for c in a.cutoffs.split(","))
+        except ValueError as e:
+            raise picks.PicksError(f"--cutoffs {a.cutoffs}: expected numbers separated by commas") from e
+        if a.budget is not None and a.budget < 0:
+            raise picks.PicksError("--budget must be 0 or more")
+        accept = {label: opts.split(",") for label, opts in (_named("--accept", t) for t in a.accept)}
+        data = picks.load(a.picks, a.labels, accept)
+        for text in a.average:
+            name, both = _named("--average", text)
+            picks.average(data, name, *_pair("--average", both))
+        rules = [(name, picks.read_ids(path)) for name, path in (_named("--rule", t) for t in a.rule)]
+        order_pairs = [_pair("--order-pair", t) for t in a.order_pair]
+        text = picks.report(data, a.default, cutoffs, rules, a.budget, a.tally, order_pairs)
+    except picks.PicksError as e:
+        print(f"cannot score picks: {e}", file=sys.stderr)
+        return 2
+    n = len(data.unpicked)
+    if n:
+        rows = "row has no pick and is" if n == 1 else "rows have no pick and are"
+        print(f"warning: {n} labeled {rows} left out", file=sys.stderr)
+    print(text, end="")
+    return 0
+
+
 def _cmd_check(a: argparse.Namespace) -> int:
     root = Path(a.cases)
     if not root.is_dir():
@@ -254,6 +296,19 @@ def main(argv: list[str] | None = None) -> int:
     k = sub.add_parser("check", help="load and validate case folders; runs nothing; exit 1 if any is invalid")
     k.add_argument("cases", help="a case folder, or a folder of case folders")
     k.set_defaults(fn=_cmd_check)
+
+    pk = sub.add_parser("picks", help="score a model that picks one labeled answer with a confidence, over all rows at once")
+    pk.add_argument("picks", help="JSON Lines, one row per line: id and, per variant, each option's probability")
+    pk.add_argument("--labels", required=True, help="one 'id label' per line")
+    pk.add_argument("--accept", action="extend", nargs="+", default=[], metavar="LABEL=OPT[,OPT]", help="the options that are right for a label (default: the option with the label's name)")
+    pk.add_argument("--default", metavar="OPTION", help="the answer to beat by always picking it; also counts the picks that overrule it")
+    pk.add_argument("--rule", action="append", default=[], metavar="NAME=FILE", help="ids a rule shows for review, one per line")
+    pk.add_argument("--average", action="append", default=[], metavar="NAME=V1,V2", help="add a variant, the mean of two variants")
+    pk.add_argument("--order-pair", action="append", default=[], metavar="V1,V2", help="count the rows with the same pick in both variants")
+    pk.add_argument("--cutoffs", default="0,0.5,0.7,0.9", help="confidence cutoffs (default: %(default)s)")
+    pk.add_argument("--budget", type=int, metavar="N", help="rows a review can read (default: the first rule's row count)")
+    pk.add_argument("--tally", action="extend", nargs="+", metavar="LABEL[+LABEL]", help="labels to count among the reviewed rows (default: each label)")
+    pk.set_defaults(fn=_cmd_picks)
 
     pr = sub.add_parser("prices", help="show the dated price table")
     pr.set_defaults(fn=_cmd_prices)

@@ -15,7 +15,8 @@
 | `export.py` | Inspect logs to the tidy run file |
 | `compare.py` | Baseline summary and run-to-run comparison, pure Python |
 | `outputs.py` | Kept outputs file and `rescore`, pure Python: scores saved outputs again, runs no program |
-| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices` |
+| `picks.py` | Metrics for a model that picks one labeled answer with a confidence, pure Python (D-008) |
+| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices`, `picks` |
 
 ## Data flow
 

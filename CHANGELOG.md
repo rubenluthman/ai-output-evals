@@ -2,6 +2,7 @@
 
 ## [0.6.0] - Unreleased
 
+- New command `picks` scores a model that picks one labeled answer with a confidence: share right by cutoff, calibration, a review budget against a rule and the pick under swapped options. See [docs/picks.md](docs/picks.md).
 - Decision records moved from `docs/adr/` to `docs/decisions/` and renamed D-NNN. No behavior change.
 
 ## [0.5.0] - 2026-12-16

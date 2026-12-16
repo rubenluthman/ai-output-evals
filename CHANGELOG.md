@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-16
 
 - `compare` judges each score once over all cases with a shuffle test (p < 0.01) instead of case by case against the noise band, and reads "can't tell: too few repeats" where the repeats cannot show a change (ADR-0007). Baseline entries keep each repeat's value as `values`; an older baseline is judged as before and the report says to rebuild it. One repeat against one reads "can't tell" when there are fewer than 8 cases.
 - A command can read its repeat number as `{repeat}`.

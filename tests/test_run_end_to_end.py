@@ -38,20 +38,38 @@ def test_one_row_per_case_condition_and_repeat(tmp_path):
     assert prov["program"]["git_commit"] == "replay" and prov["provider"] == "replay"
     assert set(prov["input_sha256"]) == {"case.json", "transcript.txt", "slides.md", "reference.md"}
     assert all(len(h) == 64 for h in prov["input_sha256"].values())
-    assert prov["scorer_versions"]["grounding"] == "4"
+    assert prov["scorer_versions"]["grounding"] == "5"
 
 
 def test_planted_error_shows_in_scores_and_compare_flags_it(tmp_path):
-    code, good = run_cli(tmp_path / "good")
+    # Two repeats are the fewest that can say anything: with one, every changed score is "can't tell".
+    code, good = run_cli(tmp_path / "good", "--repeats", "2")
     assert code == 0
-    code, bad = run_cli(tmp_path / "bad", cmd=REPLAY + " --variant wrong_year")
+    code, bad = run_cli(tmp_path / "bad", "--repeats", "2", cmd=REPLAY + " --variant wrong_year")
     assert code == 0
     from ai_output_evals.compare import compare, make_baseline
 
     report = compare(bad, make_baseline(good))
     assert not report.ok
-    worse = {(c.case, c.score) for c in report.worse}
-    assert ("seventh-seal-en", "grounding") in worse and ("persona-sv", "unsupported") in worse
+    moved = {v.score: {c.case for c in v.cases if c.delta} for v in report.worse}
+    assert "seventh-seal-en" in moved["grounding"] and "persona-sv" in moved["unsupported"]
+
+
+def test_repeat_placeholder_is_the_repeat_number(tmp_path):
+    prog = tmp_path / "prog.py"
+    prog.write_text(
+        "import json, sys\n"
+        "out = sys.argv[2]\n"
+        "json.dump({'note': 'repeat ' + (sys.argv[3] if len(sys.argv) > 3 else 'none'), 'answers': []},\n"
+        "          open(out + '/output.json', 'w'))\n"
+    )
+    cases = tmp_path / "cases"
+    _make_cases(cases, n=1)
+    code, run = run_cli(tmp_path / "with", "--repeats", "3", cmd=f"{sys.executable} {prog} {{case}} {{out}} {{repeat}}", cases=cases)
+    assert code == 0
+    assert [(r["repeat"], r["output"]["note"]) for r in run["rows"]] == [(n, f"repeat {n}") for n in (1, 2, 3)]
+    code, run = run_cli(tmp_path / "without", "--repeats", "2", cmd=f"{sys.executable} {prog} {{case}} {{out}}", cases=cases)
+    assert code == 0 and [r["output"]["note"] for r in run["rows"]] == ["repeat none"] * 2
 
 
 def test_keys_do_not_reach_the_program(tmp_path, monkeypatch):

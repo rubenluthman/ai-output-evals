@@ -2,6 +2,10 @@
 
 ## [0.5.0] - Unreleased
 
+- `compare` judges each score once over all cases with a shuffle test (p < 0.01) instead of case by case against the noise band, and reads "can't tell: too few repeats" where the repeats cannot show a change (ADR-0007). Baseline entries keep each repeat's value as `values`; an older baseline is judged as before and the report says to rebuild it. One repeat against one reads "can't tell" when there are fewer than 8 cases.
+- A command can read its repeat number as `{repeat}`.
+- A heading line in bold or ending in a colon (`**Summary:**`) now counts as the listed `fixed_lines` entry. `grounding` and `unsupported` are version 5 and `language` version 2. A consumer is held at its next roll-out until it rescores its kept outputs.
+
 ## [0.4.7] - 2026-12-09
 
 - `fixed_lines` now reads a curly apostrophe (’) as a straight one ('), so a listed heading drops from the note however the program spells its apostrophe. `grounding` and `unsupported` are version 4. A consumer is held at its next roll-out until it rescores its kept outputs; one rescore covers 0.4.6 and 0.4.7.

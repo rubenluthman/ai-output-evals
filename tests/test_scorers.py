@@ -4,7 +4,7 @@ import pytest
 
 from ai_output_evals.runner import load_case
 from ai_output_evals.scorers import SCORERS, Case, Output, citation_numbers, count_structure
-from ai_output_evals.text import STOPWORDS, Vocabulary, levenshtein, sentences, words
+from ai_output_evals.text import STOPWORDS, Vocabulary, drop_fixed_lines, levenshtein, sentences, words
 
 
 def run(name, case, note="", answers=None):
@@ -212,6 +212,20 @@ def test_fixed_line_matching_reads_a_curly_apostrophe_as_a_straight_one(listed, 
     assert run("grounding", fixed_case([listed]), note).value == 1.0
 
 
+@pytest.mark.parametrize("line", [
+    "**Executive Summary:**", "**Executive Summary**:", "__Executive Summary__", "Executive Summary:",
+    "- **Executive Summary**", "## **Executive Summary:**",
+])
+def test_a_bold_or_colon_ended_heading_is_a_fixed_line(line):
+    assert drop_fixed_lines(line + "\nBody.", ["Executive Summary"]) == "Body."
+    assert drop_fixed_lines("## Executive Summary\nBody.", [line]) == "Body."
+
+
+def test_a_line_that_only_starts_with_a_fixed_line_stays():
+    note = "**Executive Summary:** Bergman plays chess."
+    assert drop_fixed_lines(note, ["Executive Summary"]) == note
+
+
 def test_case_without_fixed_lines_scores_as_before():
     assert Case().fixed_lines == []
     note = "# Executive Summary\nThe nurse talked with Alma.\n"
@@ -288,8 +302,8 @@ def keyed(*accepted, language="en", questions=KEYED, key_id="a"):
 
 
 def test_changed_scorer_versions():
-    names = ("terms", "grounding", "unsupported", "wer", "questions")
-    assert [SCORERS[n].version for n in names] == ["2", "4", "4", "2", "3"]
+    names = ("terms", "grounding", "unsupported", "language", "wer", "questions")
+    assert [SCORERS[n].version for n in names] == ["2", "5", "5", "2", "2", "3"]
 
 
 def test_questions_keyed_right_answer():

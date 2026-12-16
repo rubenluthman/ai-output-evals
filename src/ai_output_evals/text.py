@@ -56,13 +56,22 @@ def strip_markup(text: str) -> str:
 
 
 def _line_key(line: str) -> str:
-    """A line without heading marks, list markers and surrounding spaces, lower-cased, with a curly apostrophe read as a straight one."""
+    """A line without heading marks, list markers, surrounding spaces, surrounding bold marks and one trailing colon
+    (inside or outside the bold), lower-cased, with a curly apostrophe read as a straight one."""
     line = _LIST_MARKER.sub("", line.strip().replace("\u2019", "'"))
-    return _HEADING_MARK.sub("", line).strip().casefold()
+    line = _HEADING_MARK.sub("", line).strip()
+    colon = line.endswith(":")
+    if colon:
+        line = line[:-1].rstrip()
+    if len(line) > 4 and line[:2] in ("**", "__") and line.endswith(line[:2]):
+        line = line[2:-2].strip()
+        if not colon and line.endswith(":"):
+            line = line[:-1].rstrip()
+    return line.casefold()
 
 
 def drop_fixed_lines(text: str, fixed_lines: list[str]) -> str:
-    """Remove every line that equals a fixed line, ignoring heading marks, list markers, spaces and case.
+    """Remove every line that equals a fixed line, ignoring heading marks, list markers, bold marks, a trailing colon, spaces and case.
 
     Only whole lines match. A line that merely contains a fixed line stays.
     """

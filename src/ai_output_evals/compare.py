@@ -1,17 +1,21 @@
 """Run-to-run comparison against a committed baseline. Pure Python.
 
 A run file (``ai-output-evals run`` writes it) holds one row per case, condition and repeat. A baseline summarises a
-run as a mean and spread per condition, case and score. ``compare`` flags a case as worse only when the
-change exceeds both the tolerance and twice the larger spread seen in either run, so repeat noise is not
-reported as change. Scores whose versions differ are never compared, and neither are everyday cases with
+run as a mean and spread per condition, case and score, and keeps each repeat's own value. ``compare``
+judges each (condition, score) once over all the cases both sides hold, with a shuffle test that moves values
+between baseline and run only within a case, and calls it worse or better only when p < 0.01 and the change
+exceeds the tolerance (ADR-0007). A baseline without per-repeat values is judged case by case against twice
+the larger spread. Scores whose versions differ are never compared, and neither are everyday cases with
 held-out cases (ADR-0005).
 """
 
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
+import random
 import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,19 +27,25 @@ from .scorers import SCORERS
 RUN_SCHEMA = "ai-output-evals-run-1"
 BASELINE_SCHEMA = "ai-output-evals-baseline-1"
 
+ALPHA = 0.01
+# Count every labeling when there are at most this many, and draw this many random ones otherwise.
+SHUFFLES = 10_000
+_TIE = 1e-12  # float noise between sums of the same values in another order
+NO_VALUES_NOTE = "the baseline has no per-repeat values; rebuild it to use the shuffle test"
+
 
 class CompareError(Exception):
     pass
 
 
-def summarise(rows: list[dict[str, Any]]) -> dict[tuple[str, str, str], dict[str, float]]:
+def summarise(rows: list[dict[str, Any]]) -> dict[tuple[str, str, str], dict[str, Any]]:
     groups: dict[tuple[str, str, str], list[float]] = {}
     for r in rows:
         for score, v in r.get("scores", {}).items():
             if v is not None:
                 groups.setdefault((r.get("condition", ""), r["case"], score), []).append(float(v))
     return {
-        k: {"mean": statistics.fmean(v), "sd": statistics.stdev(v) if len(v) > 1 else 0.0, "n": len(v)}
+        k: {"mean": statistics.fmean(v), "sd": statistics.stdev(v) if len(v) > 1 else 0.0, "n": len(v), "values": v}
         for k, v in groups.items()
     }
 
@@ -125,6 +135,50 @@ def make_baseline(run: dict[str, Any], outputs: dict[str, str] | None = None) ->
     return base
 
 
+def mean_change(pools: list[tuple[list[float], list[float]]]) -> float:
+    """The mean over cases of (run mean - baseline mean). Each pool is one case's (baseline, run) values."""
+    return sum(sum(y) / len(y) - sum(x) / len(x) for x, y in pools) / len(pools)
+
+
+def labelings(pools: list[tuple[list[float], list[float]]]) -> int:
+    """The number of ways to deal each case's values into a baseline and a run of the sizes seen."""
+    return math.prod(math.comb(len(x) + len(y), len(y)) for x, y in pools)
+
+
+def smallest_p(pools: list[tuple[list[float], list[float]]]) -> float:
+    """The lowest p any data of these sizes can reach. With equal sizes in every case, swapping all the labels
+    gives the same change with its sign turned, so two labelings are always as extreme as the observed one."""
+    ties = 2 if all(len(x) == len(y) for x, y in pools) else 1
+    return ties / labelings(pools)
+
+
+def shuffle_p(pools: list[tuple[list[float], list[float]]], exact_limit: int = SHUFFLES) -> float:
+    """Two-sided p of the mean change, shuffling baseline and run labels within each case only (ADR-0007)."""
+    observed = abs(mean_change(pools)) - _TIE
+    total = labelings(pools)
+    if total <= exact_limit:
+        per_case = []
+        for x, y in pools:
+            z = x + y
+            s = sum(z)
+            per_case.append(
+                [t / len(y) - (s - t) / len(x) for t in (sum(z[i] for i in c) for c in itertools.combinations(range(len(z)), len(y)))]
+            )
+        hits = sum(abs(sum(d) / len(pools)) >= observed for d in itertools.product(*per_case))
+        return hits / total
+    rng = random.Random(0)
+    split = [(x + y, len(x), len(y), sum(x + y)) for x, y in pools]
+    hits = 0
+    for _ in range(SHUFFLES):
+        t = 0.0
+        for z, n_base, n_run, s in split:
+            # A random run group of the size seen; the rest is the baseline.
+            picked = sum(rng.sample(z, n_run))
+            t += picked / n_run - (s - picked) / n_base
+        hits += abs(t / len(split)) >= observed
+    return (hits + 1) / (SHUFFLES + 1)
+
+
 @dataclass
 class Change:
     condition: str
@@ -134,20 +188,43 @@ class Change:
     run: float
     delta: float
     band: float
-    status: str  # worse | better | same | missing | moved | new
+    status: str  # worse | better | same | missing | moved | new | detail (a case under a Verdict)
     prompt_changed: bool = False  # the program's prompt hash differs from the baseline's (worse or better only)
     case_changed: bool = False  # the case files or answer key differ from the baseline's (worse or better only)
 
 
 @dataclass
+class Verdict:
+    """One score in one condition, judged over every case both sides hold."""
+
+    condition: str
+    score: str
+    delta: float
+    p: float | None  # None when too few repeats make p < 0.01 impossible, or the change is within the tolerance
+    status: str  # worse | better | same | cant_tell
+    cases: list[Change] = field(default_factory=list)
+    prompt_changed: bool = False
+    case_changed: bool = False
+
+
+def _marks(item: Change | Verdict) -> str:
+    mark = "; prompt changed since the baseline" if item.prompt_changed else ""
+    return mark + ("; case changed since the baseline" if item.case_changed else "")
+
+
+@dataclass
 class Report:
-    changes: list[Change]
+    changes: list[Change]  # missing, moved and new cases, and every case of a score without per-repeat values
     errors: list[dict[str, Any]] = field(default_factory=list)
     held_out: bool = False
+    verdicts: list[Verdict] = field(default_factory=list)
+    no_values: bool = False
 
     @property
-    def worse(self) -> list[Change]:
-        return [c for c in self.changes if c.status in ("worse", "missing")]
+    def worse(self) -> list[Change | Verdict]:
+        return [v for v in self.verdicts if v.status == "worse"] + [
+            c for c in self.changes if c.status in ("worse", "missing")
+        ]
 
     @property
     def ok(self) -> bool:
@@ -155,6 +232,17 @@ class Report:
 
     def text(self) -> str:
         lines = []
+        for v in self.verdicts:
+            if v.status == "same":
+                continue
+            what = f"{v.condition or '-'} / {v.score}"
+            over = f"change {v.delta:+.4g} over {len(v.cases)} case{'' if len(v.cases) == 1 else 's'}"
+            if v.status == "cant_tell":
+                lines.append(f"CAN'T TELL {what}: too few repeats ({over})")
+                continue
+            lines.append(f"{v.status.upper():8} {what}: {over} (p {v.p:.4f}{_marks(v)})")
+            for c in v.cases:
+                lines.append(f"    {c.case}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}{_marks(c)})")
         for c in self.changes:
             if c.status == "same":
                 continue
@@ -164,31 +252,60 @@ class Report:
             elif c.status in ("missing", "new"):
                 lines.append(f"{c.status.upper():8} {what}")
             else:
-                mark = "; prompt changed since the baseline" if c.prompt_changed else ""
-                mark += "; case changed since the baseline" if c.case_changed else ""
                 lines.append(
-                    f"{c.status.upper():8} {what}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}, noise band {c.band:.4g}{mark})"
+                    f"{c.status.upper():8} {what}: {c.baseline:.4g} -> {c.run:.4g} (change {c.delta:+.4g}, noise band {c.band:.4g}{_marks(c)})"
                 )
         for e in self.errors:
             lines.append(f"ERROR    {e['condition'] or '-'} / {e['case']} / repeat {e['repeat']}: {e['error']}")
-        same = sum(c.status == "same" for c in self.changes)
-        moved = sum(c.prompt_changed for c in self.changes)
+        judged: list[Change | Verdict] = [*self.verdicts, *self.changes]
+        same = sum(c.status == "same" for c in judged)
+        moved = sum(c.prompt_changed for c in judged)
         extra = f", {moved} moved with a changed prompt" if moved else ""
-        case_moved = sum(c.case_changed for c in self.changes)
+        case_moved = sum(c.case_changed for c in judged)
         if case_moved:
             extra += f", {case_moved} moved with a changed case"
-        gone = sum(c.status == "moved" for c in self.changes)
+        gone = sum(c.status == "moved" for c in judged)
         if gone:
             extra += f", {gone} moved to the other set"
+        unsure = sum(c.status == "cant_tell" for c in judged)
+        unsure_text = f", {unsure} can't tell" if unsure else ""
         prefix = "held-out cases: " if self.held_out else ""
-        lines.append(f"{prefix}{len(self.worse)} worse, {sum(c.status == 'better' for c in self.changes)} better, {same} unchanged, {len(self.errors)} rows with errors (left out of the averages){extra}")
+        lines.append(f"{prefix}{len(self.worse)} worse, {sum(c.status == 'better' for c in judged)} better, {same} unchanged{unsure_text}, {len(self.errors)} rows with errors (left out of the averages){extra}")
         if moved:
             lines.append("rebuild the baseline if the prompt change was intended")
         if case_moved:
             lines.append("rebuild the baseline, or rescore the kept outputs, if the case change was intended")
         if gone:
             lines.append("rebuild the baseline to drop cases that moved to the other set")
+        if self.no_values:
+            lines.append(NO_VALUES_NOTE)
         return "\n".join(lines)
+
+
+def _judge(
+    condition: str, score: str, pools: list[tuple[list[float], list[float]]], cases: list[Change],
+    higher_is_better: bool, tolerance: float,
+) -> Verdict:
+    delta = mean_change(pools)
+    p = None
+    if abs(delta) <= tolerance + _TIE:
+        status = "same"
+    elif smallest_p(pools) >= ALPHA:
+        status = "cant_tell"
+    else:
+        p = shuffle_p(pools)
+        if p >= ALPHA:
+            status = "same"
+        else:
+            status = "better" if (delta > 0) == higher_is_better else "worse"
+    verdict = Verdict(condition, score, delta, p, status, cases)
+    if status in ("worse", "better"):
+        verdict.prompt_changed = any(c.prompt_changed for c in cases)
+        verdict.case_changed = any(c.case_changed for c in cases)
+    else:
+        for c in cases:
+            c.prompt_changed = c.case_changed = False
+    return verdict
 
 
 def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.0) -> Report:
@@ -217,6 +334,9 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
     moved = set(run.get("left_out") or []) - {r["case"] for r in run["rows"]}
     changes: list[Change] = []
     seen = set()
+    # A score with any entry that lacks per-repeat values keeps the band rule for all its cases.
+    banded = {(e["condition"], e["score"]) for e in baseline["entries"] if not e.get("values")}
+    tested: dict[tuple[str, str], list[tuple[list[float], list[float], Change]]] = {}
     for e in baseline["entries"]:
         key = (e["condition"], e["case"], e["score"])
         seen.add(key)
@@ -226,6 +346,15 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
             changes.append(Change(*key, e["mean"], float("nan"), float("nan"), 0.0, status))
             continue
         delta = cur["mean"] - e["mean"]
+        old_h, new_h = e.get("prompt_hashes") or [], now_hashes.get(key[:2], [])
+        prompt_changed = bool(old_h) and bool(new_h) and old_h != new_h
+        old_c, new_c = e.get("case_hashes") or [], now_cases.get(key[:2], [])
+        case_changed = bool(old_c) and bool(new_c) and old_c != new_c
+        group = (e["condition"], e["score"])
+        if group not in banded:
+            detail = Change(*key, e["mean"], cur["mean"], delta, float("nan"), "detail", prompt_changed, case_changed)
+            tested.setdefault(group, []).append((list(e["values"]), cur["values"], detail))
+            continue
         band = max(tolerance, 2 * max(e["sd"], cur["sd"]))
         if abs(delta) <= band:
             status = "same"
@@ -233,14 +362,15 @@ def compare(run: dict[str, Any], baseline: dict[str, Any], tolerance: float = 0.
             status = "better"
         else:
             status = "worse"
-        old_h, new_h = e.get("prompt_hashes") or [], now_hashes.get(key[:2], [])
-        changed = status in ("worse", "better") and bool(old_h) and bool(new_h) and old_h != new_h
-        old_c, new_c = e.get("case_hashes") or [], now_cases.get(key[:2], [])
-        case_changed = status in ("worse", "better") and bool(old_c) and bool(new_c) and old_c != new_c
-        changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status, changed, case_changed))
+        flagged = status in ("worse", "better")
+        changes.append(Change(*key, e["mean"], cur["mean"], delta, band, status, flagged and prompt_changed, flagged and case_changed))
+    verdicts = [
+        _judge(condition, score, [(x, y) for x, y, _ in items], [c for _, _, c in items], hib[score], tolerance)
+        for (condition, score), items in tested.items()
+    ]
     for key in sorted(set(now) - seen):
         changes.append(Change(*key, float("nan"), now[key]["mean"], float("nan"), 0.0, "new"))
-    return Report(changes, error_rows(run["rows"]), held_out)
+    return Report(changes, error_rows(run["rows"]), held_out, verdicts, bool(banded))
 
 
 def load_json(path: str | Path) -> dict[str, Any]:

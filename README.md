@@ -11,7 +11,7 @@ It is an extension for [Inspect AI](https://inspect.aisi.org.uk/) (MIT license, 
 | Scoring AI output needs labels or a second model, which cost time or money and drift. | Nine deterministic scorers for English and Swedish that need neither: [docs/scorers.md](docs/scorers.md) |
 | Evaluation tools expect a model API, not your own program. | A task that runs any command, with `{case}` and `{out}` placeholders: [docs/running.md](docs/running.md#program-contract) |
 | A program under test spends money with whatever API key is set. | A money guard: no keys unless you pass one provider's key on purpose, with a cost cap: [docs/running.md](docs/running.md#money-guard) |
-| Repeats of the same run differ, so every change looks like a change. | `compare` marks the cases that got worse and ignores noise between repeats: [docs/running.md](docs/running.md#output) |
+| Repeats of the same run differ, so every change looks like a change. | `compare` marks the scores that got worse over all cases, with a shuffle test that allows for noise between repeats: [docs/running.md](docs/running.md#output) |
 | A program tuned against its test cases scores well whether or not it got better. | A held-out set that runs only before a release: [docs/cases.md](docs/cases.md#held-out-cases) |
 | A scorer changes during a long study, and old and new scores stop being comparable. | Kept outputs that `rescore` scores again in seconds, without running the program: [docs/running.md](docs/running.md#comparing-over-time) |
 | Nobody knows later which model, prompt or input gave a score. | Provenance on every row: program commit, model, prompt hash, seed, temperature, token counts and the SHA-256 of each input |

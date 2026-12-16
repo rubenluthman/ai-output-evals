@@ -44,7 +44,7 @@ def run_command(template: str, env: dict[str, str], ledger: guard.Ledger, provid
             with tempfile.TemporaryDirectory(prefix="ai-output-evals-") as d:
                 out_dir = Path(d)
                 run_env = {**env, "AI_OUTPUT_EVALS_CONDITION": state.metadata.get("condition", "")}
-                argv = build_argv(template, folder.path, out_dir)
+                argv = build_argv(template, folder.path, out_dir, state.epoch)
                 start_error = None
                 try:
                     code, err = await run_program(argv, run_env, timeout)

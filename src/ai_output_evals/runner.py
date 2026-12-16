@@ -1,7 +1,7 @@
 """Case folders, running a program on one, and provenance.
 
 A case folder holds ``case.json`` plus the files it names. A program is any command that takes
-``{case}`` and ``{out}`` and writes ``{out}/output.json``. See the README for both formats.
+``{case}`` and ``{out}`` (and, if it wants its repeat number, ``{repeat}``) and writes ``{out}/output.json``. See the README for both formats.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
 import shlex
 import subprocess
 import tempfile
@@ -177,8 +178,9 @@ def select_cases(root: str | Path, held_out: bool = False) -> tuple[list[CaseFol
     return chosen, sorted(f.id for f in folders if f.held_out != held_out)
 
 
-def build_argv(template: str, case_dir: Path, out_dir: Path) -> list[str]:
-    argv = [a.replace("{case}", str(case_dir)).replace("{out}", str(out_dir)) for a in shlex.split(template)]
+def build_argv(template: str, case_dir: Path, out_dir: Path, repeat: int = 1) -> list[str]:
+    values = {"{case}": str(case_dir), "{out}": str(out_dir), "{repeat}": str(repeat)}
+    argv = [re.sub(r"\{(?:case|out|repeat)\}", lambda m: values[m[0]], a) for a in shlex.split(template)]
     if not argv:
         raise ValueError("empty command")
     return argv

@@ -54,6 +54,15 @@ def test_baseline_without_the_flag_writes_no_outputs(tmp_path):
     assert "outputs" not in json.loads((tmp_path / "b.json").read_text())
 
 
+def test_rescored_baseline_holds_each_repeats_value(kept):
+    tmp, _ = kept
+    assert cli.main(["rescore", str(tmp / "outputs.json"), "--cases", str(EXAMPLES), "--out", str(tmp / "again.json")]) == 0
+    again = json.loads((tmp / "again.json").read_text())
+    for e in make_baseline(again)["entries"]:
+        rows = [r for r in again["rows"] if (r["condition"], r["case"]) == (e["condition"], e["case"])]
+        assert e["values"] == [r["scores"][e["score"]] for r in rows] and len(e["values"]) == 2
+
+
 def test_baseline_records_name_and_hash(kept):
     tmp, _ = kept
     import hashlib

@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
 
     r = sub.add_parser("run", help="run a program over case folders and score it")
     r.add_argument("cases", help="a case folder, or a folder of case folders")
-    r.add_argument("--cmd", required=True, help="program with {case} and {out} placeholders")
+    r.add_argument("--cmd", required=True, help="program with {case}, {out} and, optionally, {repeat} placeholders")
     r.add_argument("--held-out", action="store_true", help="run only the held-out cases (default: only the everyday cases)")
     r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--condition", default="", help="label for this setup, kept on every row")
@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     rs.add_argument("--baseline", help="check the outputs file against the hash this baseline records")
     rs.set_defaults(fn=_cmd_rescore)
 
-    c = sub.add_parser("compare", help="compare a run with a baseline; exit 1 if any case got worse")
+    c = sub.add_parser("compare", help="compare a run with a baseline; exit 1 if a score got worse or a case is missing")
     c.add_argument("run")
     c.add_argument("baseline")
     c.add_argument("--tolerance", type=float, default=0.0, help="smallest change that counts")

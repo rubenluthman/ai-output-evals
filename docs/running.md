@@ -4,7 +4,7 @@ What a program under test must write, what a run produces, how to compare runs o
 
 ## Program contract
 
-The program is any command. `{case}` becomes the case folder and `{out}` an empty output folder. The program must write `{out}/output.json`:
+The program is any command. `{case}` becomes the case folder, `{out}` an empty output folder and, where the command holds it, `{repeat}` the repeat number, from 1. The program must write `{out}/output.json`:
 
 ```json
 {
@@ -30,7 +30,7 @@ The program is any command. `{case}` becomes the case folder and `{out}` an empt
 
 ## Output
 
-`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`, or to the folder `--log-dir` names; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats and `--condition NAME` to label a setup so several setups share one file.
+`ai-output-evals run` writes `run.json`: one row per case, condition and repeat, with `scores`, `versions`, `details` (what each scorer found, for reading), `provenance`, `error` and `output` (the program's `note`, `answers` and `transcript`; a run file from before 0.4.2 has no `output`, and still makes a baseline and compares). Inspect's own log goes to `logs/`, or to the folder `--log-dir` names; with `pandas` installed, Inspect's `samples_df` reads it too. Use `--repeats N` for repeats (a program that would otherwise write the same output each time can take its seed from `{repeat}`) and `--condition NAME` to label a setup so several setups share one file.
 
 A program that cannot start (not found, not executable) gives each of its rows the error `cannot start '<program>': <reason>`. If anything else stops the run part way, every case and repeat that never ran still gets a row, with the error `not run: the run stopped after an error`, and `run` prints `run stopped early: <reason>`. `run` exits 1 when any row has an error, so `baseline` leaves those rows out with a warning. `baseline` refuses a run where every row has an error and exits 2, leaving any earlier baseline in place, because an empty baseline would pass every later run.
 
@@ -44,7 +44,13 @@ Use `--parallel N` to run at most N programs at once, repeats included. `--paral
 
 Each program may run for 300 seconds; `--timeout SECONDS` changes the limit. A program still running at the limit is stopped, and its row gets the error `exit -1: timed out`.
 
-`compare` calls a score worse or better only when its mean moved by more than both `--tolerance` (default 0) and twice the larger standard deviation of the repeats in the run or the baseline, so repeat noise does not count as change. A smaller move is `same`.
+`compare` judges each score once per condition, over all the cases the run and the baseline both hold. The change is the mean over those cases of (run mean − baseline mean). A shuffle test asks how often a change that large comes from dealing each case's values into baseline and run at random, inside that case only. The score is worse or better when that happens less than 1 time in 100 (p < 0.01) and the change is larger than `--tolerance` (default 0); otherwise it is `same`, which means no change was shown, not that there is none. Under a worse or better score the report lists every case with its baseline mean, run mean and change. The reason is in [docs/adr/0007-shuffle-test-verdict.md](adr/0007-shuffle-test-verdict.md).
+
+With few repeats no data can reach p < 0.01, and the score reads `CAN'T TELL ... too few repeats`, which does not fail the run: one repeat against one is such a case over up to seven cases, and five against five over one case is enough. The test takes each repeat as an independent run, so repeats that are copies of one output overstate how sure it is.
+
+`compare` exits 1 when a score is worse, a case is missing or a row has an error. The summary line counts scores, with a case that is missing counted once per score.
+
+A baseline without per-repeat values (`values`, written since 0.5.0) is judged the older way: each case on its own, worse or better when its mean moved by more than both `--tolerance` and twice the larger standard deviation of the repeats. The report then ends by saying to rebuild the baseline.
 
 ## Comparing over time
 

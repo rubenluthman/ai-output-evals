@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.1] - Unreleased
+## [0.6.0] - Unreleased
 
 - Decision records moved from `docs/adr/` to `docs/decisions/` and renamed D-NNN. No behavior change.
 

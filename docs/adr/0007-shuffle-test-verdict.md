@@ -11,6 +11,8 @@ The earlier rule judged each case against the spread of its single runs. A progr
 
 Varying the repeats alone does not help the earlier rule, because its band is the spread of single runs, not of the average, so more repeats make it blinder. On one real but small prompt change, the band caught a fall in `grounding` in 39 %, 24 % and 15 % of comparisons at 3, 5 and 8 repeats; the shuffle test caught it in 10 %, 29 % and 55 %.
 
+Undoing this would break something people rely on: consumers act on `compare`'s verdict, and the earlier rule would again call repeat noise a change, or, with more repeats, miss real ones.
+
 ## What we gave up
 
 - **Small changes are missed.** At 5 repeats against 5 over four cases, a `grounding` change must be about 0.16 on average to be caught 80 % of the time. "Same" means "not shown", not "no change".

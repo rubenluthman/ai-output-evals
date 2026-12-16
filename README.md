@@ -33,10 +33,10 @@ The scorers alone need nothing: `pip install ai-output-evals`. The runner needs 
 Run the bundled example set, with a program that replays a recorded output with one planted error, and write a baseline from the clean run:
 
 ```bash
-uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.replay {case} {out}" --out clean.json
+uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.replay {case} {out}" --out clean.json --repeats 2
 uv run ai-output-evals baseline clean.json -o baseline.json
-uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.replay {case} {out} --variant wrong_year" --out run.json
-uv run ai-output-evals compare run.json baseline.json     # exit code 1: cases got worse
+uv run ai-output-evals run examples/bergman --cmd "python -m ai_output_evals.replay {case} {out} --variant wrong_year" --out run.json --repeats 2
+uv run ai-output-evals compare run.json baseline.json     # exit code 1: scores got worse
 ```
 
 Score one saved output without Inspect (the bundled cases set `reference_transcript`, so without the runner extra they need `[speech]`):

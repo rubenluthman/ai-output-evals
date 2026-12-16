@@ -8,7 +8,7 @@ Text handling is shared. Words are runs of letters (including å, ä, ö and oth
 
 **Named items.** A *name* is a capitalised word of two or more letters that is not the first word of its sentence. An *acronym* is a word of two or more capitals. A *number* is a run of digits. The first word of a sentence is skipped because a capital there proves nothing.
 
-**Fixed lines.** A case may list `fixed_lines`: lines the program writes in every note, such as its section headings. Before `grounding`, `unsupported` and `language` read the note, they drop each note line that equals a listed line. A line equals a listed line when the two are the same after removing heading marks (`#`), list markers (`-`, `*`, `+`, `1.`) surrounding bold marks (`**`, `__`), one trailing colon (inside or outside the bold marks) and surrounding spaces, ignoring case, with a curly apostrophe (’) read as a straight one ('). Only whole lines match: a line that merely contains a listed line, and a heading not in the list, are still checked. The other scorers read the note unchanged.
+**Fixed lines.** A case may list `fixed_lines`: lines the program writes in every note, such as its section headings. Before `grounding`, `unsupported` and `language` read the note, they drop each note line that equals a listed line. A line equals a listed line when the two are the same after removing heading marks (`#`), list markers (`-`, `*`, `+`, `1.`), surrounding bold marks (`**`, `__`), one trailing colon (inside or outside the bold marks) and surrounding spaces, ignoring case, with a curly apostrophe (’) read as a straight one ('). Only whole lines match: a line that merely contains a listed line, and a heading not in the list, are still checked. The other scorers read the note unchanged.
 
 ## Terms
 

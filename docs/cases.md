@@ -30,7 +30,7 @@ A case is a folder holding `case.json` and the files it names. `ai-output-evals 
 | `terms` | Domain terms that must appear, spelled right. |
 | `questions` | Questions the program answers. `answerable: false` means the sources cannot answer it, so the right output leaves it open. |
 | `expected_structure` | Expected counts of `headings`, `bullets` and `citations` in the note. |
-| `fixed_lines` | Optional list of lines the program writes in every note, such as its section headings. `grounding` and `unsupported` skip a note line that equals a listed line, ignoring heading marks, list markers, surrounding spaces and case. Only whole lines match. |
+| `fixed_lines` | Optional list of lines the program writes in every note, such as its section headings. `grounding`, `unsupported` and `language` skip a note line that equals a listed line, ignoring heading marks, list markers, surrounding bold marks, one trailing colon, surrounding spaces and case, with a curly apostrophe read as a straight one (see "Fixed lines" in [docs/scorers.md](scorers.md)). Only whole lines match. |
 | `reference_transcript` | Optional. A file holding the exact words of a recording. The `wer` scorer compares the program's `transcript` with it. Needs `jiwer`, which the runner extra brings, or `pip install 'ai-output-evals[speech]'` with the scorers alone; a case that sets it is refused without it. |
 | `recordings` | Optional list of audio file names. Hashed in provenance, never read, so a comparison shows that two speech engines heard the same audio. |
 | `reference` | Optional. The reference note. Only the replay program reads it. |

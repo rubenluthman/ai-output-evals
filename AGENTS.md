@@ -2,7 +2,7 @@
 
 Deterministic scorers, a command runner and a baseline diff for AI output, as an extension for Inspect AI. Python 3.13 or newer, managed with `uv`. The scorers in `src/ai_output_evals/scorers.py` have no dependencies; Inspect is an optional extra.
 
-- Run `scripts/install-hooks.sh` once after cloning. Verify with `./scripts/verify_commit.sh` (needs `uv`, `vale`, `gitleaks`). It runs the tests, then the shared commit checks at the release pinned in `.commit-checks.json`: links, house style, decision records, version guard and the secret, home-path, email and private-name scans. Never copy a generic check into the script.
+- Run `scripts/install-hooks.sh` once after cloning. Verify with `./scripts/verify_commit.sh` (needs `uv` and `vale`; `scripts/install-hooks.sh` installs the pinned betterleaks). It runs the tests, then the shared commit checks at the release pinned in `.commit-checks.json`: links, house style, decision records, version guard and the secret, home-path, email and private-name scans. Never copy a generic check into the script.
 - A scorer's version changes whenever its definition changes (D-004). Update `docs/scorers.md` and the expected scores in `examples/` in the same commit.
 - Expected scores in `examples/*/*/expected.json` are worked out by hand. Never regenerate them from program output.
 - Run, baseline and outputs files keep their schema names (D-003): an added optional field keeps the name; any other shape change gets a new name and a reader for the old one. Readers must ignore fields they do not know.

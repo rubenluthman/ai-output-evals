@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.7.0] - Unreleased
+
 ## [0.6.0] - 2026-12-16
 
 - New command `picks` scores a model that picks one labeled answer with a confidence: share right by cutoff, calibration, a review budget against a rule and the pick under swapped options. See [docs/picks.md](docs/picks.md).

@@ -35,6 +35,7 @@ A finding's state comes from the judgments of the layers in rank order: the firs
 | `reviews sample FOLDER` | Draws an audit of the dropped findings or the unflagged items: `max(ceil(rate × population), min)`, capped at the population, with a seeded draw over the population in file order. `--strata FILE` draws each stratum on its own. Writes an `audit` line |
 | `reviews questions FOLDER` | Prints the question page as JSON and writes its `batch` line |
 | `reviews verdicts CHOICES` | Reads the page's choices and writes the `verdict` lines |
+| `reviews seed-guard --seeds DIR` | Refuses (exit 1) a staged index, or with `--rev` a commit or tag's tree, that holds planted content. Exit 0 clean, 2 cannot run. See [The seed guard](#the-seed-guard) |
 | `reviews report FOLDER` | Prints the figures below, each with its count, interval and the records behind it. `--json FILE` writes the same as JSON. `--repo R` reads git history for the presence rule; `--seeds DIR` is required when the setup says `seeds: true`; `--subject`, `--include-reconstructed`, `--cutoffs 0.5,0.9`; `--miss-target T` picks each layer's cutoff by fixed-sequence testing, at error level `--alpha` (default 0.05) |
 
 ### The question page
@@ -80,6 +81,39 @@ layer reviewer (rank 2)
   precision of raised findings : 4.6 of 14 = 32.9 %, 95 % interval 8.6 - 58.6 % (stratified cluster bootstrap, 10000 draws, seed 0; ...)
     counted: [s1:1, d2:1.2, d3:1.2, d10:1.2]  of: [s1:1, s2:1, d1:1.2, d2:1.2, d3:1.2, ...]
 ```
+
+## The pytest plugin
+
+`ai_output_evals.pytest_reviews` turns the results of a test suite into a review layer, so its failures sit in the same report as the other layers. Load it by name, `pytest -p ai_output_evals.pytest_reviews --review-records DIR --review-config FILE`. The package registers no entry point, so a project that installs it loads the plugin only where it says so. Without `--review-records` the plugin does nothing. Put the config file and the records folder outside the repository under test; the records folder must also be outside every git work tree.
+
+The folder needs a `setup` and a `wave` line first, since the plugin writes only the review and its findings. The config file is a JSON object:
+
+| Key | Meaning |
+| :--- | :--- |
+| `wave`, `layer`, `variant`, `subject`, `round`, `model`, `settings` | The fields of the `review` line, as the wave's variant fixes them |
+| `commit`, or `base_commit` with `tree` | The state the tests ran against. Left out, the plugin takes `git rev-parse HEAD` in pytest's rootdir, but only when no tracked file has changes (`git status --porcelain --untracked-files=no` prints nothing); with changes, or outside a git work tree, it stops with a usage error. A `commit` in the config is always kept |
+| `arm`, `rerun`, `reconstructed`, `prompt_sha256`, `prompt_file`, `inputs` and the condition fields | Optional, copied onto the review |
+| `rules` | A list of rules: `match` (an fnmatch pattern over the node id, which starts at pytest's rootdir), `category`, and for each of `item`, `location` and `master` either a fixed value or `<field>_param`, the name of the test parameter that holds it. A rule may not set both for one field. The first rule that matches a test applies |
+
+Any other key is refused, so a typo cannot drop a field. A test is matched when a rule matches it or it carries the marker `@pytest.mark.review(category=..., item=..., location=..., master=...)`, every key optional, on the test or on one `pytest.param`. The marker fills a field the config leaves unset, and where both set one the config wins. A mark on a `pytest.param` takes precedence over one on the function.
+
+At the end of the session the plugin writes one `review` whose `scope` lists every item a matched test ran, passed or failed, and whose `covers` lists their categories, plus `masters` (the sorted master values of those items) whenever a test in `scope` names a master; then one `finding` for each failed call phase, with that parameter set's item, category, location and master, `confidence` null and `confidence_kind` `none`, the node id as `source` and the first line of the failure as `claim`. Not findings, but counted in the terminal summary: setup and teardown errors (the harness broke, not the item), `xfail` and a strict `xpass` (a known failure is the project's own list), and skips. An item whose only run was one of those is left out of `scope`, since no check looked at it.
+
+The plugin refuses rather than guesses. A matched test whose category, item or location is unset by the config, the marker and the parameters stops the run at collection with a usage error (exit 4) naming the test, as does a config parameter the test lacks or a marker key it does not know. A run under pytest-xdist is refused too, because each worker would write its own review. If the records cannot be written (a `|` in an item, a wave the folder lacks), the run ends with exit code 3 and says why.
+
+## The seed guard
+
+A seed is a defect planted on purpose in a copy of real work. A seed that ships is the worst thing seeding can do, so `reviews seed-guard --seeds DIR [--rev REV] [--repo R]` reads what would ship and refuses it. By default it reads the staged index (the pre-commit case); with `--rev` it reads that commit or tag's tree (the release case). It runs one `git ls-files -s` or `git ls-tree -r` and one `git cat-file --batch`, hashes each file's content with SHA-256 and compares the hashes with the live seeds. It writes nothing. Inside a git hook it keeps the hook's environment, so it reads the index the commit is made from.
+
+Each `seed` line has `files`: for every file the planting changed, its `path` and the SHA-256 of the whole file before and after planting (`before_sha256`, `after_sha256`). Both must be hashes of the content as git stores it, after any clean filter such as line-ending conversion, because the guard reads the index and not the work tree.
+
+It refuses (exit 1, one line per seed id and path) when:
+
+- any file at any path has a live seed's `after_sha256`, so a copied or renamed planted file is caught, and a cleared seed's planted content too;
+- a seed's own path holds content that is neither its `before_sha256` nor its `after_sha256` and no `cleared` line names the seed, since a file edited after planting would otherwise hide a seed from a plain hash match;
+- a seed's own path is absent and the seed is not cleared, since a rename followed by an edit would otherwise hide a seed.
+
+A `cleared` line in the seeds folder (`seed`, `reason`) says the seed was taken out of the work. Exit 0 means clean; exit 2 means the guard cannot run (not a git repository, an unknown `REV`, an unreadable seeds folder).
 
 ## Example
 

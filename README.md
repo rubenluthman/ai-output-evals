@@ -13,9 +13,10 @@ It is an extension for [Inspect AI](https://inspect.aisi.org.uk/) (MIT license, 
 | A program under test spends money with whatever API key is set. | A money guard: no keys unless you pass one provider's key on purpose, with a cost cap: [docs/running.md](docs/running.md#money-guard) |
 | Repeats of the same run differ, so every change looks like a change. | `compare` marks the scores that got worse over all cases, with a shuffle test that allows for noise between repeats: [docs/running.md](docs/running.md#output) |
 | A program tuned against its test cases scores well whether or not it got better. | A held-out set that runs only before a release: [docs/cases.md](docs/cases.md#held-out-cases) |
-| A scorer changes during a long study, and old and new scores stop being comparable. | Kept outputs that `rescore` scores again in seconds, without running the program: [docs/running.md](docs/running.md#comparing-over-time) |
+| A scorer changes over a long series of runs, and old and new scores stop being comparable. | Kept outputs that `rescore` scores again in seconds, without running the program: [docs/running.md](docs/running.md#comparing-over-time) |
 | A model that picks one answer with a confidence needs its own throwaway scoring script. | `picks` reports the share right by confidence cutoff, calibration, what a limited review would find and whether the order of the options changes the pick: [docs/picks.md](docs/picks.md) |
 | A layered review of AI output has no record anyone can recount, and the person deciding is swayed by what a layer thought. | An append-only record file with a checker, seeded audit draws and a blind question page: [docs/reviews.md](docs/reviews.md) |
+| A test suite's failures go nowhere a review report can count, and a planted defect can ship. | A pytest plugin that writes a suite's failures as review records, and a seed guard that refuses a commit or release holding planted content: [docs/reviews.md](docs/reviews.md) |
 | Nobody knows later which model, prompt or input gave a score. | Provenance on every row: program commit, model, prompt hash, seed, temperature, token counts and the SHA-256 of each input |
 
 ## Install

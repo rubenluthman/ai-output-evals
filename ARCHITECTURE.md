@@ -16,8 +16,9 @@
 | `compare.py` | Baseline summary and run-to-run comparison, pure Python |
 | `outputs.py` | Kept outputs file and `rescore`, pure Python: scores saved outputs again, runs no program |
 | `picks.py` | Metrics for a model that picks one labeled answer with a confidence, pure Python (D-008) |
-| `reviews.py` | Review records: writer, checker, audit draws, blind question page, the report with its intervals and statistics, standard library only (D-009); scikit-learn and `krippendorff` are test-only cross-checks |
-| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices`, `picks`, `reviews` (`check`, `sample`, `questions`, `verdicts`, `report`) |
+| `reviews.py` | Review records: writer, checker, audit draws, blind question page, the report with its intervals and statistics, the seed guard, standard library only (D-009); scikit-learn and `krippendorff` are test-only cross-checks |
+| `pytest_reviews.py` | A pytest plugin, loaded only with `-p ai_output_evals.pytest_reviews`: writes the results of matched tests as one `review` and its `finding` lines through `reviews.append`; imports only the standard library, pytest and the package |
+| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices`, `picks`, `reviews` (`check`, `sample`, `questions`, `verdicts`, `report`, `seed-guard`) |
 
 ## Data flow
 

@@ -614,6 +614,81 @@ def append(folder, record: dict, root=None) -> dict:
     return rec
 
 
+# --- the seed guard ---------------------------------------------------------------------------------
+
+def _run_git(repo, args, data=None, env=None) -> bytes:
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], input=data, capture_output=True, env=env, check=False)
+    except OSError as e:
+        raise ReviewsError(f"cannot run git: {e}") from e
+    if r.returncode != 0:
+        raise ReviewsError(f"git {' '.join(args[:2])} failed: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout
+
+
+def tree_hashes(repo, rev=None, env=None) -> dict[str, str]:
+    """SHA-256 of every file git would ship, by path: the staged index, or the tree of ``rev``.
+
+    One ``git ls-files`` or ``git ls-tree`` and one ``git cat-file --batch``, whatever the file count.
+    Submodule entries have no content here and are left out. ``env`` None keeps the caller's
+    environment, so a hook sees the index it is committing.
+    """
+    if rev is None:
+        listing = _run_git(repo, ["ls-files", "-s", "-z"], env=env)
+    else:
+        listing = _run_git(repo, ["ls-tree", "-r", "-z", "--full-tree", rev], env=env)
+    entries = []  # (path, blob id)
+    for raw in listing.split(b"\0"):
+        if not raw:
+            continue
+        head, _, path = raw.partition(b"\t")
+        fields = head.decode().split()
+        mode, blob = fields[0], fields[1 if rev is None else 2]
+        if mode == "160000":
+            continue
+        entries.append((path.decode(errors="surrogateescape"), blob))
+    unique = list(dict.fromkeys(b for _, b in entries))
+    out = _run_git(repo, ["cat-file", "--batch"], data="".join(b + "\n" for b in unique).encode(), env=env)
+    hashed, pos = {}, 0
+    for blob in unique:
+        end = out.index(b"\n", pos)
+        header = out[pos:end].split()
+        if len(header) != 3 or header[1] != b"blob":
+            raise ReviewsError(f"git cat-file gave no blob for {blob}")
+        size = int(header[2])
+        hashed[blob] = _sha256(memoryview(out)[end + 1:end + 1 + size])
+        pos = end + 1 + size + 1
+    return {path: hashed[blob] for path, blob in entries}
+
+
+def seed_guard(seeds_dir, repo=".", rev=None, env=None) -> list[tuple[str, str, str]]:
+    """What the index (or ``rev``'s tree) holds that a live seed forbids, as (seed id, path, reason).
+
+    Refused: any file, at any path, with a live seed's planted hash (a cleared seed's too); a seed's
+    own path holding content that is neither its original nor its planted hash, unless a ``cleared``
+    record names the seed; a seed's path that is absent, unless cleared. Writes nothing.
+    """
+    st = load_state(seeds_dir, SEEDS_FILE)
+    seeds = st.live("seed")
+    cleared = {c["seed"] for c in st.live("cleared")}
+    held = tree_hashes(repo, rev, env)
+    planted: dict[str, set[str]] = defaultdict(set)
+    for s in seeds:
+        for f in s["files"]:
+            planted[f["after_sha256"]].add(s["id"])
+    out = {(sid, path, "holds planted content") for path, digest in held.items() for sid in planted.get(digest, ())}
+    for s in seeds:
+        if s["id"] in cleared:
+            continue
+        for f in s["files"]:
+            digest = held.get(f["path"])
+            if digest is None:
+                out.add((s["id"], f["path"], "path is absent"))
+            elif digest not in (f["before_sha256"], f["after_sha256"]):
+                out.add((s["id"], f["path"], "holds neither the original nor the planted content"))
+    return sorted(out)
+
+
 # --- derived facts ---------------------------------------------------------------------------------
 
 def first_seen_waves(st: State) -> dict[str, str]:

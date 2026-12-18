@@ -297,7 +297,15 @@ def _reviews_report(a: argparse.Namespace) -> int:
     return 0
 
 
-_REVIEWS = {"report": _reviews_report, "check": _reviews_check, "sample": _reviews_sample, "questions": _reviews_questions, "verdicts": _reviews_verdicts}
+def _reviews_seed_guard(a: argparse.Namespace) -> int:
+    found = reviews.seed_guard(a.seeds, a.repo, a.rev)
+    for sid, path, reason in found:
+        print(f"seed {sid}: {path} {reason}")
+    print(f"{len(found)} problem{'' if len(found) == 1 else 's'}")
+    return 1 if found else 0
+
+
+_REVIEWS = {"seed-guard": _reviews_seed_guard, "report": _reviews_report, "check": _reviews_check, "sample": _reviews_sample, "questions": _reviews_questions, "verdicts": _reviews_verdicts}
 
 
 def _cmd_prices(_: argparse.Namespace) -> int:
@@ -426,6 +434,11 @@ def main(argv: list[str] | None = None) -> int:
     rr.add_argument("--miss-target", type=float, metavar="T", help="choose each layer's cutoff: the last one whose miss rate is shown at most T by fixed-sequence testing")
     rr.add_argument("--alpha", type=float, default=0.05, help="the error level of that test and of the bounds (default: %(default)s)")
     rr.add_argument("--json", metavar="FILE", help="also write the figures as JSON, each number with its [id, weight] pairs")
+
+    rg = rvs.add_parser("seed-guard", help="refuse a commit or release that holds a planted seed")
+    rg.add_argument("--seeds", required=True, metavar="DIR", help="seeds folder")
+    rg.add_argument("--rev", help="read this commit or tag's tree instead of the staged index")
+    rg.add_argument("--repo", default=".", help="the repository to read (default: the current folder)")
 
     rvd = rvs.add_parser("verdicts", help="turn the page's picks into verdict records")
     rvd.add_argument("choices", help="the choices JSON from the page")

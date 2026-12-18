@@ -1,12 +1,10 @@
 # Changelog
 
-## [0.7.0] - Unreleased
+## [0.7.0] - 2026-12-18
 
-- New command `reviews` keeps and checks the records of a layered review, draws audit samples and builds a blind question page. See [docs/reviews.md](docs/reviews.md).
-- `reviews report` prints the figures of a layered review, each with its count, a 95 % interval and the records behind it, as text or JSON.
-- `reviews report` adds calibration (Brier score with its split, reliability curve with a consistency band, error on equal-count bins), discrimination (AUROC, average precision, risk and coverage), agreement (AC1, alpha, joint misses, intervals), marginal catches, the miss rate by confidence fifth, a cutoff chosen by fixed-sequence testing (`--miss-target`), the person's agreement on repeat questions and the person's accuracy on seeds split by whether the layers were right, wrong or silent.
-- New pytest plugin `ai_output_evals.pytest_reviews` writes a test suite's failures as review records, and `reviews seed-guard` refuses a commit or release that holds planted content. See [docs/reviews.md](docs/reviews.md).
-- Review records may live inside one git repository: an optional `records_repo` on `setup` and `seed` names its root commit, and the writer and the plugin refuse every other repository. See [docs/reviews.md](docs/reviews.md).
+- New command `reviews` keeps and checks the records of a layered review, draws audit samples, builds a blind questions page and reports each layer's precision, recall, calibration and agreement with 95 % intervals and the records behind each figure. See [docs/reviews.md](docs/reviews.md).
+- New pytest plugin `ai_output_evals.pytest_reviews` writes a test suite's failures as review records, and `reviews seed-guard` refuses a commit or release that holds planted content.
+- Records may live inside one git repository that their setup names by its root commit; the writer refuses every other repository.
 
 ## [0.6.0] - 2026-12-16
 

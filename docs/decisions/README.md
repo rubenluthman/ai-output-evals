@@ -14,3 +14,4 @@ A record has `Status: Active · Date` and the headings Decision, Why, What we ga
 | [006](006-answer-key-and-case-hashes.md) | The answer key stays outside the case hash, and `compare` marks a changed case | Active |
 | [007](007-shuffle-test-verdict.md) | `compare` judges each score once over all cases with a shuffle test | Active |
 | [008](008-pick-metrics.md) | A model that picks one answer is scored by its own command, over all rows | Active |
+| [009](009-layered-review-records.md) | Review records are an append-only file with a blind question page | Active |

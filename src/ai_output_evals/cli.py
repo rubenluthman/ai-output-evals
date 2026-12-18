@@ -1,15 +1,16 @@
-"""Command line: ``ai-output-evals run | check | score | baseline | rescore | compare | picks | prices``."""
+"""Command line: ``ai-output-evals run | check | score | baseline | rescore | compare | picks | reviews | prices``."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from . import __version__, guard
 from . import outputs as kept
-from . import picks
+from . import picks, reviews
 from .compare import CompareError, compare, error_rows, load_json, make_baseline
 from .providers import PRICE_TABLE_DATE, providers
 from .runner import case_paths, duplicate_ids, load_case, set_name
@@ -237,6 +238,59 @@ def _cmd_check(a: argparse.Namespace) -> int:
     return 1 if bad or dups else 0
 
 
+def _cmd_reviews(a: argparse.Namespace) -> int:
+    try:
+        return _REVIEWS[a.reviews_command](a)
+    except (reviews.ReviewsError, OSError, ValueError) as e:
+        print(f"cannot run reviews {a.reviews_command}: {e}", file=sys.stderr)
+        return 2
+
+
+def _reviews_check(a: argparse.Namespace) -> int:
+    rep = reviews.check(a.folder, a.root, a.repo, a.branch, a.since, a.paths)
+    for line in rep.notes:
+        print(f"note: {line}")
+    for line in rep.problems:
+        print(f"problem: {line}")
+    if a.first_seen:
+        st = reviews.load_state(a.folder)
+        for fid, wave in reviews.first_seen_waves(st).items():
+            print(f"first seen: {fid} {wave}")
+    print(f"{rep.records} records read; {len(rep.problems)} problem{'' if len(rep.problems) == 1 else 's'}")
+    return 1 if rep.problems else 0
+
+
+def _reviews_sample(a: argparse.Namespace) -> int:
+    strata = load_json(a.strata) if a.strata else None
+    written = reviews.sample(a.folder, a.subject, a.of, a.rate, a.min, a.seed, a.round, strata, a.seeds, a.root, a.include_reconstructed)
+    for r in written:
+        print(f"{r['id']}: drew {len(r['drawn'])} of {len(r['population'])} {a.of}{' in ' + r['stratum'] if 'stratum' in r else ''}")
+    if not written:
+        print(f"nothing to sample: no {a.of} items")
+    return 0
+
+
+def _reviews_questions(a: argparse.Namespace) -> int:
+    now = datetime.fromisoformat(a.now) if a.now else None
+    text, batch = reviews.questions(a.folder, a.subject, a.round, a.seed, a.seeds, a.repeat_rate, a.repeat_after, a.decide_first_rate,
+                                    a.shown_rate, a.no_audit, now, a.root, a.include_reconstructed)
+    if a.out:
+        Path(a.out).write_text(text, encoding="utf-8")
+        print(f"{len(batch['questions'])} questions written to {a.out}; batch {batch['id']}")
+    else:
+        print(text, end="")
+    return 0
+
+
+def _reviews_verdicts(a: argparse.Namespace) -> int:
+    n = reviews.import_verdicts(a.folder, a.choices, a.batch, a.rater, a.root)
+    print(f"{n['added']} verdicts added, {n['superseded']} superseded, {n['unchanged']} unchanged")
+    return 0
+
+
+_REVIEWS = {"check": _reviews_check, "sample": _reviews_sample, "questions": _reviews_questions, "verdicts": _reviews_verdicts}
+
+
 def _cmd_prices(_: argparse.Namespace) -> int:
     print(f"Prices dated {PRICE_TABLE_DATE}, USD per million tokens (input / output)")
     for p in providers():
@@ -309,6 +363,56 @@ def main(argv: list[str] | None = None) -> int:
     pk.add_argument("--budget", type=int, metavar="N", help="rows a review can read (default: the first rule's row count)")
     pk.add_argument("--tally", action="extend", nargs="+", metavar="LABEL[+LABEL]", help="labels to count among the reviewed rows (default: each label)")
     pk.set_defaults(fn=_cmd_picks)
+
+    rv = sub.add_parser("reviews", help="check, sample and ask about review records kept outside any repository")
+    rvs = rv.add_subparsers(dest="reviews_command", required=True)
+    rv.set_defaults(fn=_cmd_reviews)
+
+    def folder_arg(p):
+        p.add_argument("folder", help="the records folder")
+        p.add_argument("--root", help="where paths inside records start (default: the setup's paths_relative_to)")
+
+    rc = rvs.add_parser("check", help="validate every record; exit 1 on a problem, 2 when it cannot run")
+    folder_arg(rc)
+    rc.add_argument("--repo", help="also list commits with no review line")
+    rc.add_argument("--branch", default="HEAD")
+    rc.add_argument("--since", help="only commits after this one")
+    rc.add_argument("--paths", nargs="+", default=[], metavar="GLOB", help="build paths a review line is expected for (needed with --repo)")
+    rc.add_argument("--first-seen", action="store_true", help="also print each finding's first-seen wave")
+
+    rsam = rvs.add_parser("sample", help="draw a seeded audit sample of dropped findings or unflagged items")
+    folder_arg(rsam)
+    rsam.add_argument("--subject", required=True)
+    rsam.add_argument("--round", type=int)
+    rsam.add_argument("--of", required=True, choices=["dropped", "unflagged"])
+    rsam.add_argument("--rate", type=float, default=0.25)
+    rsam.add_argument("--min", type=int, default=10)
+    rsam.add_argument("--seed", type=int, required=True)
+    rsam.add_argument("--strata", metavar="FILE", help="JSON object from item to stratum; each stratum draws on its own")
+    rsam.add_argument("--seeds", metavar="DIR", help="seeds folder; its items stay out of the draw")
+    rsam.add_argument("--include-reconstructed", action="store_true")
+
+    rq = rvs.add_parser("questions", help="print the owner's blind question page as JSON and write its batch record")
+    folder_arg(rq)
+    rq.add_argument("--subject", required=True)
+    rq.add_argument("--round", type=int, required=True)
+    rq.add_argument("--seed", type=int, help="shuffle seed (default: the wave's seed)")
+    rq.add_argument("--seeds", metavar="DIR")
+    rq.add_argument("--repeat-rate", type=float, default=0.1)
+    rq.add_argument("--repeat-after", type=int, default=14, help="days")
+    rq.add_argument("--decide-first-rate", type=float, default=0.0)
+    rq.add_argument("--shown-rate", type=float, default=0.0)
+    rq.add_argument("--no-audit", action="store_true", help="ask without an audit draw of the round's drops")
+    rq.add_argument("--include-reconstructed", action="store_true")
+    rq.add_argument("--now", help="UTC time to count repeat ages from (default: now)")
+    rq.add_argument("--out", help="write the JSON here instead of printing it")
+
+    rvd = rvs.add_parser("verdicts", help="turn the page's picks into verdict records")
+    rvd.add_argument("choices", help="the choices JSON from the page")
+    rvd.add_argument("--folder", required=True)
+    rvd.add_argument("--root")
+    rvd.add_argument("--batch", required=True)
+    rvd.add_argument("--rater", default="owner")
 
     pr = sub.add_parser("prices", help="show the dated price table")
     pr.set_defaults(fn=_cmd_prices)

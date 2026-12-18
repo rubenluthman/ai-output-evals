@@ -2,6 +2,8 @@
 
 ## [0.7.0] - Unreleased
 
+- New command `reviews` keeps and checks the records of a layered review, draws audit samples and builds a blind question page. See [docs/reviews.md](docs/reviews.md).
+
 ## [0.6.0] - 2026-12-16
 
 - New command `picks` scores a model that picks one labeled answer with a confidence: share right by cutoff, calibration, a review budget against a rule and the pick under swapped options. See [docs/picks.md](docs/picks.md).

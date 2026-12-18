@@ -288,7 +288,16 @@ def _reviews_verdicts(a: argparse.Namespace) -> int:
     return 0
 
 
-_REVIEWS = {"check": _reviews_check, "sample": _reviews_sample, "questions": _reviews_questions, "verdicts": _reviews_verdicts}
+def _reviews_report(a: argparse.Namespace) -> int:
+    cutoffs = tuple(float(x) for x in a.cutoffs.split(","))
+    rep = reviews.report(a.folder, a.repo, a.subject, a.include_reconstructed, a.seeds, a.root, cutoffs)
+    print(reviews.render(rep), end="")
+    if a.json:
+        reviews.write_json(rep, a.json)
+    return 0
+
+
+_REVIEWS = {"report": _reviews_report, "check": _reviews_check, "sample": _reviews_sample, "questions": _reviews_questions, "verdicts": _reviews_verdicts}
 
 
 def _cmd_prices(_: argparse.Namespace) -> int:
@@ -406,6 +415,15 @@ def main(argv: list[str] | None = None) -> int:
     rq.add_argument("--include-reconstructed", action="store_true")
     rq.add_argument("--now", help="UTC time to count repeat ages from (default: now)")
     rq.add_argument("--out", help="write the JSON here instead of printing it")
+
+    rr = rvs.add_parser("report", help="print the figures, each with its count, interval and the record ids behind it")
+    folder_arg(rr)
+    rr.add_argument("--repo", help="a git repository, to trace which passes saw a defect by commit ancestry")
+    rr.add_argument("--subject")
+    rr.add_argument("--seeds", metavar="DIR", help="seeds folder (needed when the setup says seeds: true)")
+    rr.add_argument("--include-reconstructed", action="store_true")
+    rr.add_argument("--cutoffs", default=",".join(str(c) for c in reviews.DEFAULT_CUTOFFS), help="confidence cutoffs (default: %(default)s)")
+    rr.add_argument("--json", metavar="FILE", help="also write the figures as JSON, each number with its [id, weight] pairs")
 
     rvd = rvs.add_parser("verdicts", help="turn the page's picks into verdict records")
     rvd.add_argument("choices", help="the choices JSON from the page")

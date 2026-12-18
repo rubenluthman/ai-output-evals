@@ -14,13 +14,17 @@ import math
 import os
 import random
 import re
+import statistics
 import subprocess
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+
+from . import __version__
+from .picks import bin_index, calibration_bins
 
 SCHEMA = "ai-output-evals-review-1"
 QUESTIONS_SCHEMA = "ai-output-evals-review-questions-1"
@@ -971,3 +975,678 @@ def check(folder, root=None, repo=None, branch="HEAD", since=None, paths=()) -> 
         rep.problems += [f"commit {sha} has no review line: {subject}" for sha, subject in unreviewed_commits(st, repo, branch, since, paths)]
     return rep
 
+
+
+# --- the report --------------------------------------------------------------------------------------
+
+REPORT_SCHEMA = "ai-output-evals-review-report-1"
+DEFAULT_CUTOFFS = (0.5, 0.7, 0.8, 0.9, 0.95)
+BOOTSTRAP_DRAWS = 10_000
+Z95 = 1.96
+SETTLED = ("roadmap", "hold")
+
+
+def wilson(k: float, n: float) -> tuple[float, float] | None:
+    """The 95 % Wilson interval of k events in n rows; None for no rows."""
+    if n <= 0:
+        return None
+    p, z2 = k / n, Z95 * Z95
+    centre = (p + z2 / (2 * n)) / (1 + z2 / n)
+    half = Z95 * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / (1 + z2 / n)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def clopper_pearson_upper(k: int, n: int, alpha: float = 0.05) -> float | None:
+    """The exact one-sided upper bound (95 % by default) for a share seen as k events in n rows."""
+    if n <= 0:
+        return None
+    if k >= n:
+        return 1.0
+
+    def cdf(p):
+        return sum(math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * math.log(p) + (n - i) * math.log1p(-p))
+                   for i in range(k + 1))
+
+    lo, hi = 0.0, 1.0
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if cdf(mid) > alpha else (lo, mid)
+    return hi
+
+
+@dataclass
+class Row:
+    """One row of a share: ``num`` says whether it counts as an event; ``w`` is how many rows it stands for."""
+    id: str
+    num: bool
+    w: float
+    stratum: str
+    cluster: str
+
+
+def total(pairs) -> dict:
+    """A number with the ``[id, weight]`` pairs it is the sum of."""
+    pairs = [[i, w] for i, w in pairs]
+    return {"total": math.fsum(w for _, w in pairs), "ids": pairs}
+
+
+def _bootstrap(rows: list[Row]) -> tuple[float, float] | None:
+    clusters: dict[str, dict[str, list[float]]] = defaultdict(dict)
+    raw: dict[str, list[float]] = defaultdict(lambda: [0, 0])  # rows and events per stratum
+    for r in rows:
+        c = clusters[r.stratum].setdefault(r.cluster, [0.0, 0.0])
+        c[0] += r.w * r.num
+        c[1] += r.w
+        raw[r.stratum][0] += 1
+        raw[r.stratum][1] += r.num
+    live, fixed_lo, fixed_hi, fixed_den = [], 0.0, 0.0, 0.0
+    for stratum, groups in clusters.items():
+        n, e = raw[stratum]
+        den = math.fsum(c[1] for c in groups.values())
+        if e == 0 or e == n:  # resampling cannot move it, so its own Wilson bounds stand, carried through its weight
+            lo_p, hi_p = (0.0, wilson(0, n)[1]) if e == 0 else (wilson(n, n)[0], 1.0)
+            fixed_lo, fixed_hi, fixed_den = fixed_lo + lo_p * den, fixed_hi + hi_p * den, fixed_den + den
+        else:
+            live.append(list(groups.values()))
+    rng = random.Random(0)
+    lows, highs = [], []
+    for _ in range(BOOTSTRAP_DRAWS if live else 1):
+        num = den = 0.0
+        for groups in live:
+            for c in rng.choices(groups, k=len(groups)):
+                num += c[0]
+                den += c[1]
+        if den + fixed_den > 0:
+            lows.append((num + fixed_lo) / (den + fixed_den))
+            highs.append((num + fixed_hi) / (den + fixed_den))
+    if not lows:
+        return None
+    lows.sort()
+    highs.sort()
+    return lows[int(0.025 * len(lows))], highs[min(len(highs) - 1, int(0.975 * len(highs)))]
+
+
+def share(label: str, rows: list[Row], **extra) -> dict:
+    """A share with its count, interval and method, and the ids and weights behind numerator and denominator."""
+    num, den = total((r.id, r.w) for r in rows if r.num), total((r.id, r.w) for r in rows)
+    fig = {"label": label, **extra, "numerator": num, "denominator": den, "rows": len(rows),
+           "value": num["total"] / den["total"] if rows else None, "interval": None, "method": None}
+    if not rows:
+        return fig
+    if all(r.w == 1 for r in rows):
+        fig["interval"], fig["method"] = list(wilson(sum(r.num for r in rows), len(rows))), "Wilson"
+    else:
+        fig["interval"] = list(_bootstrap(rows))
+        fig["method"] = (f"stratified cluster bootstrap, {BOOTSTRAP_DRAWS} draws, seed 0; a stratum with no event or only events "
+                         "takes its own Wilson bound")
+    return fig
+
+
+def _ratio(num, den) -> float | None:
+    return num / den if den else None
+
+
+def _stratum(a: dict) -> str:
+    return f"{a['subject']}/round {a.get('round')}/{a.get('stratum', 'all')}"
+
+
+class _Report:
+    """Everything the report reads, worked out once."""
+
+    def __init__(self, st, seeds_dir, repo, subject, include_reconstructed, root):
+        self.st, self.repo, self.ctx = st, repo, Ctx(root=root)
+        self.ancestry: dict = {}
+        self.scopes: dict[str, frozenset[str]] = {}
+        self.subject_ok = lambda r: (subject is None or r.get("subject") == subject) and (include_reconstructed or not r.get("reconstructed"))
+        self.reviews = [r for r in st.live("review") if self.subject_ok(r)]
+        self.pipe = [r for r in self.reviews if r.get("arm") is None]
+        self.pipe_ids = {r["id"] for r in self.pipe}
+        self.seeds = load_state(seeds_dir, SEEDS_FILE).live("seed") if seeds_dir else []
+        waves = {r["wave"] for r in self.reviews}
+        self.seeded = {s["item"] for s in self.seeds if s["wave"] in waves}
+        self.audits = [a for a in st.live("audit") if self.subject_ok(a)]
+        self.states = finding_states(st)
+        self.cats = st.categories()
+        self.rank = {n: x["rank"] for n, x in st.layers().items()}
+        self.layers = sorted(self.rank, key=self.rank.get)
+        review_ids = {r["id"] for r in self.reviews}
+        self.findings = {f["id"]: f for f in st.live("finding") if f["review"] in review_ids}
+        self.layer_of = {r["id"]: r["layer"] for r in self.reviews}
+        self.weights()
+        self.verdicts()
+        self.info = {fid: self.classify(f) for fid, f in self.findings.items()}
+
+    def weights(self):
+        self.drawn: dict[str, tuple[float, str]] = {}
+        self.dropped_population: set[str] = set()
+        for a in self.audits:
+            if a["of"] == "dropped":
+                self.dropped_population |= set(a["population"])
+                for fid in a["drawn"]:
+                    self.drawn[fid] = (len(a["population"]) / len(a["drawn"]), _stratum(a))
+
+    def weight_of(self, root: str) -> tuple[float | None, str]:
+        if self.states[root][0] == "survived":
+            return 1.0, "survived"
+        if root in self.drawn:
+            return self.drawn[root]
+        return (0.0, "undrawn") if root in self.dropped_population else (None, "unaudited")
+
+    def verdicts(self):
+        self.main: dict[str, dict] = {}
+        self.taste: dict[str, dict] = {}
+        self.shown: list[dict] = []
+        self.settled: dict[str, str] = {}
+        self.item_verdicts: dict[str, dict] = {}
+        for v in self.st.live("verdict"):
+            if v.get("rater", "owner") != "owner" or v.get("repeat_of"):
+                continue
+            root = self.states[v["finding"]][1] if v.get("finding") in self.states else None
+            if v["flags_shown"] or v.get("revises"):
+                self.shown.append(v)
+                continue
+            if root is None:
+                if v.get("item"):
+                    self.item_verdicts.setdefault(v["item"], v)
+                continue
+            (self.taste if v.get("basis") == "taste" else self.main).setdefault(root, v)
+            if v.get("action") in SETTLED:
+                self.settled[root] = min(v["at"], self.settled.get(root, v["at"]))
+
+    def classify(self, f) -> dict:
+        root = self.states[f["id"]][1]
+        w, stratum = self.weight_of(root)
+        v = self.main.get(root)
+        if not self.cats[f["category"]]["judgeable"]:
+            status = "non_judgeable"
+        elif w is None:
+            status = "unaudited"
+        elif w == 0:
+            status = "undrawn"
+        elif v:
+            status = v["call"]
+        elif root in self.taste:
+            status = "taste"
+        else:
+            status = "pending"
+        return {"root": root, "w": w or 0.0, "stratum": stratum, "status": status, "verdict": v, "layer": self.layer_of[f["review"]],
+                "pipe": f["review"] in self.pipe_ids and f["item"] not in self.seeded}
+
+    def row(self, fid, num, stratum=None) -> Row:
+        i = self.info[fid]
+        return Row(fid, num, i["w"], stratum or i["stratum"], i["root"])
+
+    # --- git ancestry and the presence rule ---
+
+    def ancestor(self, a, b) -> bool:
+        if a == b:
+            return True
+        if not self.repo:
+            return False
+        if (a, b) not in self.ancestry:
+            try:
+                r = subprocess.run(["git", "-C", str(self.repo), "merge-base", "--is-ancestor", a, b], capture_output=True, text=True,
+                                   env=_git_env(), check=False)
+            except OSError as e:
+                raise ReviewsError(f"cannot run git: {e}") from e
+            self.ancestry[(a, b)] = r.returncode == 0
+        return self.ancestry[(a, b)]
+
+    def scope(self, rv) -> frozenset[str]:
+        if rv["id"] not in self.scopes:
+            self.scopes[rv["id"]] = frozenset(_scope_items(rv, self.st, self.ctx))
+        return self.scopes[rv["id"]]
+
+    def present(self, rv, u) -> bool:
+        if rv["id"] in u["sightings"] or rv["id"] in u["seen_by"]:
+            return True
+        if rv.get("tree") is not None:  # an uncommitted state matches by its own tree only, never through base_commit
+            return u["intro"] is not None and rv["tree"] == u["intro"] and rv["tree"] != u["fixed"]
+        c = rv["commit"]
+        if u["fixed"] and self.ancestor(u["fixed"], c):
+            return False
+        if u["intro"]:
+            return self.ancestor(u["intro"], c)
+        return any(self.ancestor(sc, c) for sc in u["sight_commits"])
+
+    def looked(self, rv, u) -> bool:
+        """Did this pass look at the unit's item, cover its category and master, and review a state that had it?"""
+        if u["item"] not in self.scope(rv) or u["category"] not in rv["covers"]:
+            return False
+        if rv.get("masters") is not None and u["master"] and u["master"] not in rv["masters"]:
+            return False
+        if u["settled"] and rv["id"] not in u["sightings"] and rv["at"] > u["settled"]:
+            return False  # settled for later: charged once, to the passes before
+        return self.present(rv, u)
+
+
+def _units(R: _Report) -> tuple[list[dict], list[dict], list[dict]]:
+    """(known defect units, defects found by the unflagged audit, defect records that match an undrawn drop)."""
+    st = R.st
+    fixes = defaultdict(dict)
+    for fx in st.live("fix"):
+        fixes[fx["target"]] = fx
+    clusters = defaultdict(list)
+    for fid, i in R.info.items():
+        clusters[i["root"]].append(fid)
+    known = []
+    for root, fids in clusters.items():
+        i = R.info[root] if root in R.info else None
+        if i is None or not i["pipe"] or i["status"] != "defect":
+            continue
+        f = R.findings[root]
+        members = [m for m in fids if R.info[m]["pipe"]]
+        revs = {R.findings[m]["review"] for m in members} & R.pipe_ids
+        fx = next((fixes[t] for t in [root, *fids] if t in fixes), {})
+        known.append({"id": root, "kind": "cluster", "item": f["item"], "category": f["category"], "master": f.get("master") or "",
+                      "w": i["w"], "stratum": i["stratum"], "raisers": {R.layer_of[r] for r in revs}, "sightings": revs, "seen_by": set(),
+                      "sight_commits": [st.by_id[r]["commit"] for r in revs if st.by_id[r].get("commit")],
+                      "intro": fx.get("introduced_in"), "fixed": fx.get("fixed_in"), "settled": R.settled.get(root)})
+    audit_found, undrawn = [], []
+    unflagged = [a for a in R.audits if a["of"] == "unflagged"]
+    for d in st.live("defect"):
+        if not R.subject_ok(d):
+            continue
+        fx = fixes.get(d["id"], {})
+        u = {"id": d["id"], "kind": "defect", "item": d["item"], "category": d["category"], "master": d.get("master") or "", "w": 1.0,
+             "stratum": "defect records", "raisers": set(), "sightings": set(), "seen_by": set(d.get("seen_by") or ()), "sight_commits": [],
+             "intro": fx.get("introduced_in", d.get("introduced_in")), "fixed": fx.get("fixed_in", d.get("fixed_in")), "settled": None}
+        if d.get("matches"):
+            m = d["matches"]
+            if m in R.info and R.info[m]["status"] == "undrawn":
+                undrawn.append(u)  # the audit weights already stand for it, so it stays out of the weighted figures
+            continue
+        a = next((a for a in unflagged if d["item"] in a["drawn"]), None)
+        if a:
+            u["w"], u["stratum"] = len(a["population"]) / len(a["drawn"]), _stratum(a)
+            audit_found.append(u)
+        else:
+            known.append(u)
+    return known, audit_found, undrawn
+
+
+def _passes(R: _Report, u) -> list[dict]:
+    return [rv for rv in R.pipe if R.looked(rv, u)]
+
+
+def _layer_figures(R: _Report, known, audit_found) -> dict:
+    out = {}
+    judgments = defaultdict(dict)  # layer -> finding -> first live call
+    for j in R.st.live("judgment"):
+        rv = R.st.by_id[j["review"]]
+        if rv["id"] in R.pipe_ids and j["finding"] in R.info:
+            judgments[rv["layer"]].setdefault(j["finding"], j)
+    for layer in R.layers:
+        mine = [(fid, i) for fid, i in R.info.items() if i["pipe"] and i["layer"] == layer]
+        lay = {"layer": layer, "rank": R.rank[layer]}
+        lay["raised"] = total((fid, 1) for fid, _ in mine)
+        lay["by_category"] = {c: total((fid, 1) for fid, i in mine if R.findings[fid]["category"] == c) for c in R.cats}
+        lay["non_judgeable"] = sorted(c for c, x in R.cats.items() if not x["judgeable"])
+        lay["precision"] = share("precision of raised findings", [R.row(fid, i["status"] == "defect") for fid, i in mine if i["status"] in ("defect", "fine")])
+        for status in ("unsure", "pending", "taste"):
+            lay[status] = total((fid, i["w"]) for fid, i in mine if i["status"] == status)
+        for status in ("undrawn", "unaudited"):
+            lay[status] = total((fid, 1) for fid, i in mine if i["status"] == status)
+        calls = judgments.get(layer, {})
+        if calls:
+            def rows(call, right):
+                return [R.row(fid, R.info[fid]["status"] == right) for fid, j in calls.items()
+                        if j["call"] == call and R.info[fid]["pipe"] and R.info[fid]["status"] in ("defect", "fine")]
+            lay["keep_precision"] = share("kept findings the owner called a defect", rows("keep", "defect"))
+            lay["drop_precision"] = share("dropped findings the owner called fine", rows("drop", "fine"))
+            reach = [Row(root, calls[root]["call"] == "keep", R.info[root]["w"], R.info[root]["stratum"], root)
+                     for root, i in R.info.items() if root == i["root"] and i["pipe"] and i["status"] == "defect" and root in calls]
+            lay["share_kept"] = share("defect units reaching the layer that it kept", reach)
+        lay["recall"] = _recall(R, layer, known)
+        lay["estimated_recall"] = _estimated(layer, known, audit_found)
+        lay["statistics"] = {}  # reserved: discrimination and joint misses
+        out[layer] = lay
+    return out
+
+
+def _unit_row(u, num) -> Row:
+    return Row(u["id"], num, u["w"], u["stratum"], u["id"])
+
+
+def _recall(R: _Report, layer, known) -> dict:
+    mine = [rv for rv in R.pipe if rv["layer"] == layer]
+    rows = [_unit_row(u, layer in u["raisers"]) for u in known if layer in u["raisers"] or any(R.looked(rv, u) for rv in mine)]
+    fig = share("known-defect recall", rows)
+    fig["bound"] = "an upper bound: defects no layer raised and nobody has found count nowhere"
+    return fig
+
+
+def _estimated(layer, known, audit_found) -> dict:
+    rows = [_unit_row(u, layer in u["raisers"]) for u in known] + [_unit_row(u, False) for u in audit_found]
+    return share("estimated recall", rows)
+
+
+def _escapes(R: _Report, known, audit_found, undrawn) -> list[dict]:
+    out = []
+    for kind, units in (("raised by no layer", [u for u in known if u["kind"] == "defect"]), ("found by the unflagged audit", audit_found),
+                        ("raised, then dropped and not drawn", undrawn)):
+        for u in units:
+            passes = _passes(R, u)
+            out.append({"id": u["id"], "kind": kind, "weight": u["w"], "passes": [rv["id"] for rv in passes],
+                        "layers": sorted({rv["layer"] for rv in passes}), "counted_in_weighted_figures": kind != "raised, then dropped and not drawn"})
+    return out
+
+
+def _agreement(R: _Report) -> list[dict]:
+    """Per pair of layers that raised findings: over the cells (item, category) both covered in the same round, the share of
+    raised keys both raised and Cohen's kappa on raised or not. A cell only one layer covered is left out."""
+    raisers = [layer for layer in R.layers if any(i["layer"] == layer and i["pipe"] for i in R.info.values())]
+    rounds = sorted({(r["subject"], r["round"]) for r in R.pipe})
+
+    def side(layer, rnd):
+        revs = [r for r in R.pipe if r["layer"] == layer and (r["subject"], r["round"]) == rnd]
+        items, covers = set(), set()
+        for r in revs:
+            items |= set(R.scope(r))
+            covers |= set(r["covers"])
+        keys = {}
+        for fid, i in R.info.items():
+            f, rv = R.findings[fid], R.st.by_id[R.findings[fid]["review"]]
+            if i["pipe"] and i["layer"] == layer and (rv["subject"], rv["round"]) == rnd:
+                keys[(f["item"], f["category"], f["location"])] = fid
+        return items, covers, keys
+
+    out = []
+    for n_a, a in enumerate(raisers):
+        for b in raisers[n_a + 1:]:
+            both, either, counts = [], [], [0, 0, 0, 0]  # counts by (a raised) * 2 + (b raised)
+            for rnd in rounds:
+                ia, ca, ka = side(a, rnd)
+                ib, cb, kb = side(b, rnd)
+                items, covers = ia & ib, ca & cb
+                ka = {k: v for k, v in ka.items() if k[0] in items and k[1] in covers}
+                kb = {k: v for k, v in kb.items() if k[0] in items and k[1] in covers}
+                for k in ka.keys() | kb.keys():
+                    (both if k in ka and k in kb else either).append(f"{rnd[0]}/{rnd[1]}/{'|'.join(k)}")
+                cells_a, cells_b = {k[:2] for k in ka}, {k[:2] for k in kb}
+                for item in items:
+                    for cat in covers:
+                        counts[((item, cat) in cells_a) * 2 + ((item, cat) in cells_b)] += 1
+            n = sum(counts)
+            pa, pb, po = (counts[2] + counts[3]) / n if n else 0, (counts[1] + counts[3]) / n if n else 0, (counts[0] + counts[3]) / n if n else 0
+            pe = (1 - pa) * (1 - pb) + pa * pb
+            out.append({"layers": [a, b], "shared": total((k, 1) for k in both), "raised_by_either": total((k, 1) for k in both + either),
+                        "share_both_raised": _ratio(len(both), len(both) + len(either)), "cells": n, "raised_share": [pa, pb],
+                        "kappa": (po - pe) / (1 - pe) if n and pe != 1 else None, "statistics": {}})
+    return out
+
+
+def _calibration(R: _Report) -> list[dict]:
+    groups: dict[tuple, list] = defaultdict(list)
+    for fid, i in R.info.items():
+        f = R.findings[fid]
+        if i["pipe"] and i["status"] in ("defect", "fine") and f.get("confidence") is not None:
+            groups[(i["layer"], f["confidence_kind"], "findings")].append((fid, f["confidence"], i["status"] == "defect", i["w"]))
+    for j in R.st.live("judgment"):
+        i = R.info.get(j["finding"])
+        rv = R.st.by_id[j["review"]]
+        if i and i["pipe"] and rv["id"] in R.pipe_ids and j["call"] in ("keep", "drop") and j.get("confidence") is not None and i["status"] in ("defect", "fine"):
+            right = i["status"] == ("defect" if j["call"] == "keep" else "fine")
+            groups[(rv["layer"], j["confidence_kind"], j["call"])].append((j["finding"], j["confidence"], right, i["w"]))
+    out = []
+    for (layer, kind, what), rows in sorted(groups.items()):
+        bins, err = calibration_bins([(c, ok, w) for _, c, ok, w in rows])
+        out.append({"layer": layer, "confidence_kind": kind, "of": what, "error": err, "statistics": {},
+                    "bins": [{"low": b.low, "weight": total((fid, w) for fid, c, _, w in rows if bin_index(c) == round(b.low * 10)),
+                              "confidence": b.confidence, "share": b.share} for b in bins]})
+    return out
+
+
+def _work_saved(R: _Report, cutoffs) -> list[dict]:
+    groups: dict[tuple, list] = defaultdict(list)
+    for fid, i in R.info.items():
+        f = R.findings[fid]
+        if i["pipe"] and i["status"] in ("defect", "fine") and f.get("confidence") is not None:
+            groups[(i["layer"], f["confidence_kind"])].append((fid, f["confidence"], i))
+    out = []
+    for (layer, kind), rows in sorted(groups.items()):
+        for c in cutoffs:
+            above = [(fid, i) for fid, conf, i in rows if conf >= c]
+            fine = [(fid, i) for fid, i in above if i["status"] == "fine"]
+            k, n = len(fine), len(above)
+            seen, ms = set(), []
+            for _, i in above:
+                v = i["verdict"]
+                if v["id"] not in seen and v.get("time_open_ms") is not None:
+                    seen.add(v["id"])
+                    ms.append((v["id"], v["time_open_ms"]))
+            out.append({"layer": layer, "confidence_kind": kind, "cutoff": c,
+                        "accepted": total((fid, i["w"]) for fid, i in above), "of_them_fine": total((fid, i["w"]) for fid, i in fine),
+                        "miss_rate": _ratio(math.fsum(i["w"] for _, i in fine), math.fsum(i["w"] for _, i in above)),
+                        "miss_rate_rows": [k, n], "miss_rate_upper_bound": clopper_pearson_upper(k, n),
+                        "bound_method": "Clopper-Pearson, one-sided 95 %, on unweighted rows",
+                        "time_open_ms": total(ms),
+                        "defects_below_cutoff": total((fid, i["w"]) for fid, conf, i in rows if conf < c and i["status"] == "defect")})
+    return out
+
+
+def _seed_figures(R: _Report, pipe_reviews, seeds) -> list[dict]:
+    pipe_ids = {r["id"] for r in pipe_reviews}
+    """Seed recall per layer, category and size class, never pooled; clean-control and false-flag rates; the owner's recall."""
+    by_key = defaultdict(list)
+    for fid, f in R.findings.items():
+        if f["review"] in pipe_ids:
+            by_key[f.get("key") or key_of(f)].append(f)
+    out = []
+    groups = defaultdict(list)
+    for s in seeds:
+        if s["seed_kind"] == "defect":
+            groups[(s["category"], s["size_class"])].append(s)
+    for layer in sorted({r["layer"] for r in pipe_reviews}, key=R.rank.get):
+        mine = [r for r in pipe_reviews if r["layer"] == layer]
+        for (cat, size), group in sorted(groups.items()):
+            rows = []
+            for s in group:
+                if any(r["wave"] == s["wave"] and s["item"] in R.scope(r) and cat in r["covers"] for r in mine):
+                    caught = any(R.layer_of[f["review"]] == layer for f in by_key.get(s.get("key") or key_of(s), ()))
+                    rows.append(Row(s["id"], caught, 1, "seeds", s["id"]))
+            out.append(share("seed recall", rows, kind="recall", layer=layer, category=cat, size_class=size))
+        mine_ids = {r["id"] for r in mine}
+        clean = [Row(s["id"], any(f["review"] in mine_ids and f["item"] == s["item"] for f in R.findings.values()), 1, "seeds", s["id"])
+                 for s in seeds if s["seed_kind"] == "clean" and any(r["wave"] == s["wave"] and s["item"] in R.scope(r) for r in mine)]
+        out.append(share("false-flag rate on clean controls", clean, kind="clean", layer=layer))
+        called = {}
+        for j in R.st.live("judgment"):
+            if R.st.by_id[j["review"]]["layer"] == layer and j["review"] in pipe_ids and j["call"] in ("keep", "drop"):
+                called.setdefault(j["finding"], j["call"])
+        flags = [Row(s["id"], called[f["id"]] == "drop", 1, "seeds", s["id"]) for s in seeds if s["seed_kind"] == "false_flag"
+                 for f in by_key.get(s.get("key") or key_of(s), ()) if f["id"] in called]
+        if flags:
+            out.append(share("planted false flags dropped", flags, kind="false_flags", layer=layer))
+    for (cat, size), group in sorted(groups.items()):
+        rows = [Row(s["id"], R.item_verdicts[s["item"]]["call"] == "defect", 1, "seeds", s["id"]) for s in group
+                if s["item"] in R.item_verdicts and R.item_verdicts[s["item"]]["call"] in ("defect", "fine")]
+        out.append(share("owner's recall on seeds", rows, kind="owner", category=cat, size_class=size))
+    return out
+
+
+def _arms(R: _Report) -> list[dict]:
+    pipe_by_key = defaultdict(list)
+    for fid, i in R.info.items():
+        if i["pipe"]:
+            f = R.findings[fid]
+            pipe_by_key[(R.st.by_id[f["review"]]["subject"], R.st.by_id[f["review"]]["round"], f.get("key") or key_of(f))].append(fid)
+    out = []
+    names = sorted({r["arm"] for r in R.reviews if r.get("arm") is not None})
+    for arm in names:
+        revs = [r for r in R.reviews if r.get("arm") == arm]
+        ids = {r["id"] for r in revs}
+        rows, unmatched = [], []
+        for fid, f in R.findings.items():
+            if f["review"] not in ids or f["item"] in R.seeded:
+                continue
+            rv = R.st.by_id[f["review"]]
+            match = next((p for p in pipe_by_key.get((rv["subject"], rv["round"], f.get("key") or key_of(f)), ()) if R.info[p]["status"] in ("defect", "fine")), None)
+            if match:
+                rows.append(Row(fid, R.info[match]["status"] == "defect", R.info[match]["w"], R.info[match]["stratum"], R.info[match]["root"]))
+            else:
+                unmatched.append(fid)
+        entry = {"arm": arm, "layers": sorted({r["layer"] for r in revs}), "raised": total((fid, 1) for fid, f in R.findings.items() if f["review"] in ids),
+                 "precision": share("precision against the round's blind verdicts, matched by key", rows), "unmatched": total((u, 1) for u in unmatched)}
+        kept, dropped = [], []
+        for j in R.st.live("judgment"):
+            if j["review"] in ids and j["finding"] in R.info and R.info[j["finding"]]["status"] in ("defect", "fine"):
+                i = R.info[j["finding"]]
+                if j["call"] == "keep":
+                    kept.append(R.row(j["finding"], i["status"] == "defect"))
+                elif j["call"] == "drop":
+                    dropped.append(R.row(j["finding"], i["status"] == "fine"))
+        if kept or dropped:
+            entry["keep_precision"], entry["drop_precision"] = share("defects among kept findings", kept), share("false findings among dropped", dropped)
+        entry["seeds"] = _seed_figures(R, revs, R.seeds) if R.seeds else []
+        out.append(entry)
+    return out
+
+
+def _flags(R: _Report) -> dict:
+    first = {v["id"]: v for v in R.st.live("verdict")}
+    revised = [v for v in R.shown if v.get("revises") in first]
+    changed = [(v["id"], 1) for v in revised if v["call"] != first[v["revises"]]["call"]]
+    to_defect = [(v["id"], 1) for v in revised if v["call"] == "defect" and first[v["revises"]]["call"] != "defect"]
+    to_fine = [(v["id"], 1) for v in revised if v["call"] == "fine" and first[v["revises"]]["call"] != "fine"]
+    modes = {}
+    for v in R.st.live("verdict"):
+        b = R.st.by_id.get(v.get("batch"))
+        q = (v.get("choices_file") or {}).get("question")
+        if b and q in b["questions"] and v.get("time_open_ms") is not None:
+            modes.setdefault(b["questions"][q]["mode"], []).append(v["time_open_ms"])
+    seeds = defaultdict(list)
+    for s in R.seeds:
+        v = R.item_verdicts.get(s["item"])
+        if s["seed_kind"] == "defect" and v and v["call"] in ("defect", "fine"):
+            caught = any(R.findings[fid]["item"] == s["item"] and i["pipe"] for fid, i in R.info.items())
+            seeds["a layer raised it" if caught else "no layer raised it"].append(Row(s["id"], v["call"] == "defect", 1, "seeds", s["id"]))
+    return {"flags_shown_verdicts": total((v["id"], 1) for v in R.shown), "revising": total((v["id"], 1) for v in revised),
+            "changed": total(changed), "changed_to_defect": total(to_defect), "changed_to_fine": total(to_fine),
+            "owner_recall_on_seeds_by_layers": [share("owner called the seeded defect a defect", rows, layers=k) for k, rows in sorted(seeds.items())],
+            "median_time_open_ms_by_question_form": {m: statistics.median(t) for m, t in sorted(modes.items())}}
+
+
+def _taste(R: _Report) -> dict:
+    return {c: total((fid, i["w"]) for fid, i in R.info.items() if i["pipe"] and i["status"] == "taste" and R.findings[fid]["category"] == c)
+            for c in R.cats}
+
+
+def _sha_file(path) -> str | None:
+    p = Path(path)
+    return _sha256(p.read_bytes()) if p.is_file() else None
+
+
+def report(folder, repo=None, subject=None, include_reconstructed=False, seeds_dir=None, root=None, cutoffs=DEFAULT_CUTOFFS) -> dict:
+    """The report as a dictionary: every figure with its count, interval, method and the ids and weights behind it."""
+    st = load_state(folder)
+    if st.setup is None:
+        raise ReviewsError("the folder has no setup record")
+    if st.setup.get("seeds") and not seeds_dir:
+        raise ReviewsError("the setup says seeds: true, so seeded findings sit among the real ones; give --seeds DIR")
+    R = _Report(st, seeds_dir, repo, subject, include_reconstructed, root)
+    known, audit_found, undrawn = _units(R)
+    kinds = Counter(r["kind"] for r in st.records)
+    rep = {"schema": REPORT_SCHEMA,
+           "header": {"package_version": __version__, "records_sha256": _sha_file(Path(folder) / RECORDS_FILE),
+                      "seeds_sha256": _sha_file(Path(seeds_dir) / SEEDS_FILE) if seeds_dir else None, "records": dict(kinds),
+                      "dataset": st.setup["dataset"], "subject": subject, "reconstructed_included": include_reconstructed,
+                      "ancestry": "git" if repo else "equal commits only (no --repo)"},
+           "layers": _layer_figures(R, known, audit_found), "escapes": _escapes(R, known, audit_found, undrawn),
+           "agreement": _agreement(R), "calibration": _calibration(R), "work_saved": _work_saved(R, cutoffs),
+           "taste": _taste(R), "arms": _arms(R), "flags_shown": _flags(R),
+           "seeds": _seed_figures(R, R.pipe, R.seeds) if R.seeds else [],
+           "statistics": {}}  # reserved for the later statistics
+    return rep
+
+
+def _fmt(x) -> str:
+    return "-" if x is None else f"{x:.3g}"
+
+
+def _pairs(t: dict) -> str:
+    return ", ".join(f"{i}:{_fmt(w)}" for i, w in t["ids"]) or "none"
+
+
+def render(rep: dict) -> str:
+    """The report as text: one line per figure, then the ids behind it."""
+    lines: list[str] = []
+
+    def fig(f, indent="  "):
+        if f.get("rows") is None:
+            lines.append(f"{indent}{f.get('label', '')}: {_fmt(f['total'])}  [{_pairs(f)}]")
+            return
+        extra = " ".join(f"{k}={f[k]}" for k in ("layer", "category", "size_class", "layers") if k in f)
+        if not f["rows"]:
+            lines.append(f"{indent}{f['label']} {extra}: no rows")
+            return
+        lo, hi = f["interval"]
+        lines.append(f"{indent}{f['label']} {extra}: {_fmt(f['numerator']['total'])} of {_fmt(f['denominator']['total'])} = "
+                     f"{100 * f['value']:.1f} %, 95 % interval {100 * lo:.1f} - {100 * hi:.1f} % ({f['method']})")
+        lines.append(f"{indent}  counted: [{_pairs(f['numerator'])}]  of: [{_pairs(f['denominator'])}]")
+
+    def count(label, t, indent="  "):
+        lines.append(f"{indent}{label}: {_fmt(t['total'])}  [{_pairs(t)}]")
+
+    h = rep["header"]
+    lines += [f"ai-output-evals {h['package_version']} review report; dataset {h['dataset']}; records.jsonl sha256 {h['records_sha256']}",
+              f"records {h['records']}; reconstructed records {'included' if h['reconstructed_included'] else 'left out'}; ancestry: {h['ancestry']}"]
+    for name, lay in rep["layers"].items():
+        lines.append(f"layer {name} (rank {lay['rank']})")
+        count("findings raised", lay["raised"])
+        for c, t in lay["by_category"].items():
+            if t["total"]:
+                count(f"in {c}{' (not judgeable: no precision)' if c in lay['non_judgeable'] else ''}", t, "    ")
+        for k in ("precision", "keep_precision", "drop_precision", "share_kept", "recall", "estimated_recall"):
+            if k in lay:
+                fig(lay[k])
+        for k in ("unsure", "pending", "taste", "undrawn", "unaudited"):
+            if lay[k]["ids"]:
+                count(k, lay[k])
+        if lay["recall"]["rows"]:
+            lines.append(f"  recall is {lay['recall']['bound']}")
+    if rep["escapes"]:
+        lines.append("escapes")
+        for e in rep["escapes"]:
+            lines.append(f"  {e['id']}: {e['kind']}, weight {_fmt(e['weight'])}; passes that looked: {', '.join(e['passes']) or 'none'}")
+    if rep["agreement"]:
+        lines.append("agreement between layers")
+        for a in rep["agreement"]:
+            lines.append(f"  {a['layers'][0]} and {a['layers'][1]}: both raised {_fmt(a['share_both_raised'])} of the keys either raised "
+                         f"({_fmt(a['shared']['total'])} of {_fmt(a['raised_by_either']['total'])}); kappa {_fmt(a['kappa'])} over {a['cells']} cells")
+    if rep["calibration"]:
+        lines.append("calibration")
+        for c in rep["calibration"]:
+            lines.append(f"  {c['layer']} {c['confidence_kind']} {c['of']}: error {_fmt(c['error'])}; "
+                         + "; ".join(f"{b['low']:.1f}: weight {_fmt(b['weight']['total'])} conf {_fmt(b['confidence'])} right {_fmt(b['share'])}" for b in c["bins"]))
+    if rep["work_saved"]:
+        lines.append("work saved at each cutoff (none is chosen)")
+        for w in rep["work_saved"]:
+            lines.append(f"  {w['layer']} {w['confidence_kind']} >= {w['cutoff']}: accepted {_fmt(w['accepted']['total'])}, fine among them "
+                         f"{_fmt(w['of_them_fine']['total'])}, miss rate {_fmt(w['miss_rate'])}, upper bound {_fmt(w['miss_rate_upper_bound'])} "
+                         f"({w['bound_method']}), owner's time {_fmt(w['time_open_ms']['total'] / 60000)} min, defects below {_fmt(w['defects_below_cutoff']['total'])}")
+    for a in rep["arms"]:
+        lines.append(f"arm {a['arm']}")
+        fig(a["precision"])
+        for k in ("keep_precision", "drop_precision"):
+            if k in a:
+                fig(a[k])
+        for f in a["seeds"]:
+            fig(f)
+    f = rep["flags_shown"]
+    lines.append("flags shown")
+    for k in ("flags_shown_verdicts", "revising", "changed", "changed_to_defect", "changed_to_fine"):
+        count(k.replace("_", " "), f[k])
+    for x in f["owner_recall_on_seeds_by_layers"]:
+        fig(x)
+    if f["median_time_open_ms_by_question_form"]:
+        lines.append(f"  median time open (ms) by question form: {f['median_time_open_ms_by_question_form']}")
+    if rep["seeds"]:
+        lines.append("seeds (never in a figure above)")
+        for x in rep["seeds"]:
+            fig(x)
+    return "\n".join(lines) + "\n"
+
+
+def write_json(rep: dict, path) -> None:
+    Path(path).write_text(json.dumps(rep, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")

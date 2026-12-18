@@ -50,7 +50,7 @@ class Cutoff:
 @dataclass
 class Bin:
     low: float
-    rows: int
+    rows: float  # a row count, or a weight sum for weighted rows
     confidence: float
     share: float
 
@@ -185,14 +185,33 @@ def at_cutoff(data: Data, variant: str, cutoff: float, default: str | None) -> C
     return Cutoff(len(settled), right, len(settled) - right, len(data.rows) - len(settled), overruled)
 
 
+def bin_index(confidence: float) -> int:
+    """Which of the ten bins holds a confidence: 0 for [0.0, 0.1) up to 9 for [0.9, 1.0]."""
+    return bisect_right(_EDGES, confidence)
+
+
+def calibration_bins(rows: list[tuple[float, bool, float]]) -> tuple[list[Bin], float | None]:
+    """Ten bins and the calibration error over ``(confidence, right, weight)`` rows; only the bins that hold rows.
+
+    A bin's ``rows`` is the sum of its weights, so weight 1 gives row counts. No rows give no bins and no error.
+    """
+    bins: dict[int, list[tuple[float, bool, float]]] = {}
+    for row in rows:
+        bins.setdefault(bin_index(row[0]), []).append(row)
+    out = []
+    for i, b in sorted(bins.items()):
+        total = sum(w for _, _, w in b)
+        out.append(Bin(i / 10, total, sum(c * w for c, _, w in b) / total, sum(ok * w for _, ok, w in b) / total))
+    return out, (calibration_error(out) if out else None)
+
+
 def calibration(data: Data, variant: str) -> list[Bin]:
     """Ten bins, [0.0, 0.1) to [0.9, 1.0]; only the bins that hold rows."""
-    bins: dict[int, list[tuple[float, bool]]] = {}
+    rows = []
     for r in data.rows:
         option, conf = pick(r.probs[variant])
-        bins.setdefault(bisect_right(_EDGES, conf), []).append((conf, option in r.right))
-    return [Bin(i / 10, len(b), sum(c for c, _ in b) / len(b), sum(ok for _, ok in b) / len(b))
-            for i, b in sorted(bins.items())]
+        rows.append((conf, option in r.right, 1))
+    return calibration_bins(rows)[0]
 
 
 def calibration_error(bins: list[Bin]) -> float:

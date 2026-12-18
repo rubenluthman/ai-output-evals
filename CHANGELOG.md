@@ -3,6 +3,7 @@
 ## [0.7.0] - Unreleased
 
 - New command `reviews` keeps and checks the records of a layered review, draws audit samples and builds a blind question page. See [docs/reviews.md](docs/reviews.md).
+- `reviews report` prints the figures of a layered review, each with its count, a 95 % interval and the records behind it, as text or JSON.
 
 ## [0.6.0] - 2026-12-16
 

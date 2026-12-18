@@ -16,8 +16,8 @@
 | `compare.py` | Baseline summary and run-to-run comparison, pure Python |
 | `outputs.py` | Kept outputs file and `rescore`, pure Python: scores saved outputs again, runs no program |
 | `picks.py` | Metrics for a model that picks one labeled answer with a confidence, pure Python (D-008) |
-| `reviews.py` | Review records: writer, checker, audit draws, blind question page, standard library only (D-009) |
-| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices`, `picks`, `reviews` |
+| `reviews.py` | Review records: writer, checker, audit draws, blind question page, the report with its intervals, standard library only (D-009) |
+| `cli.py` | `ai-output-evals run`, `score`, `baseline`, `rescore`, `compare`, `check`, `prices`, `picks`, `reviews` (`check`, `sample`, `questions`, `verdicts`, `report`) |
 
 ## Data flow
 
@@ -39,6 +39,7 @@ Inspect is used with the `mockllm` model because the solver never calls a model;
 | `baseline.json` | Reviewers, committed | schema `ai-output-evals-baseline-1`; entries carry `values` (each repeat's score, absent before 0.5.0), `prompt_hashes` and optional `case_hashes` (sorted fingerprints of a case's `input_sha256` and answer key hash, D-006); optional `outputs` holds the name and SHA-256 of the kept outputs file; optional `held_out`, copied from the run (absent means everyday) |
 | `records.jsonl` | Reviewers | schema `ai-output-evals-review-1`, append-only; an added optional field keeps the name, readers ignore unknown fields (D-009, [docs/reviews.md](docs/reviews.md)) |
 | Question page | The person deciding | schema `ai-output-evals-review-questions-1`: opaque ids with item and place; the `batch` line maps the ids back |
+| Review report | Analysts | schema `ai-output-evals-review-report-1` from `reviews report --json`: every number is `{total, ids: [[record id, weight], ...]}` and `total` is the sum of the weights; each figure has an empty `statistics` object for later additions; readers ignore unknown fields |
 | Outputs file | Whoever rescores | schema `ai-output-evals-outputs-1`: per row condition, case, repeat, output, provenance; optional `held_out`, copied from the run (absent means everyday). Opt-in, see D-002 |
 
 ## Release gate

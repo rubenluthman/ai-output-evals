@@ -35,12 +35,33 @@ A finding's state comes from the judgments of the layers in rank order: the firs
 | `reviews sample FOLDER` | Draws an audit of the dropped findings or the unflagged items: `max(ceil(rate × population), min)`, capped at the population, with a seeded draw over the population in file order. `--strata FILE` draws each stratum on its own. Writes an `audit` line |
 | `reviews questions FOLDER` | Prints the question page as JSON and writes its `batch` line |
 | `reviews verdicts CHOICES` | Reads the page's choices and writes the `verdict` lines |
+| `reviews report FOLDER` | Prints the figures below, each with its count, interval and the records behind it. `--json FILE` writes the same as JSON. `--repo R` reads git history for the presence rule; `--seeds DIR` is required when the setup says `seeds: true`; `--subject`, `--include-reconstructed`, `--cutoffs 0.5,0.9` |
 
 ### The question page
 
 The page shows each question as an opaque id (`q01`, `q02`, …) with the item and the place. It does not show the layer, call, confidence, claim, category or any id from the records, so the person decides without knowing what a layer thought. Questions come from surviving findings, the audit draws, seeded items, and a repeat of some earlier verdicts after `--repeat-after` days. A share of questions is asked in a decide-first form: the person picks before the layers' flags appear, then may revise. The `batch` line holds the id map; the page text is hashed so the file can be checked later.
 
 `reviews verdicts` maps each pick through the batch. A pick that has not changed since the last import adds no line; a changed pick adds a verdict that supersedes the old one. A revised decide-first pick links to the first with `revises` and sets `flags_shown`.
+
+### The report
+
+`reviews report` reads the records and counts. Every figure is a share or a count with the `[record id, weight]` pairs it is the sum of, so a reader can recount it. The JSON schema is `ai-output-evals-review-report-1`; a reader must ignore fields it does not know, and each figure has an empty `statistics` object for later additions.
+
+- **Weights.** A surviving finding weighs 1. A dropped finding that an audit drew weighs the dropped population divided by the number drawn in that audit: 12 drops and a draw of 10 give 1.2 each. A drop that was not drawn has no weight and sits in no figure. A merged finding takes the fate, verdict and weight of the finding it merges into, and a cluster of merged findings is one defect unit.
+- **Yardstick.** Only a blind verdict on an objective question counts: `flags_shown` false, not a repeat, not a revision. Taste verdicts get their own section. Verdicts shown with the flags feed the flags section only. `unsure` counts in neither term of a precision. A category the owner cannot judge shows counts and no precision.
+- **Intervals.** Where every row weighs 1, the Wilson interval (3 of 4 gives 0.30 to 0.95; 0 of 10 gives 0 to 0.28). Otherwise a stratified bootstrap that resamples whole clusters (10,000 draws, seed 0); a stratum with no event takes its own Wilson bound. The method is printed beside each interval.
+- **Recall.** Known-defect recall counts a pass only if it looked at the item, covered the category and reviewed a state that had the defect: by git ancestry for a commit, by equal tree or `seen_by` for an uncommitted state. A defect settled for later (`roadmap`, `hold`) is charged to the passes before the settling verdict. A defect raised, dropped and not drawn is listed as an escape and left out of the weighted figures. Recall is an upper bound: a defect nobody raised and nobody found counts nowhere. The estimated recall adds the defects found by the unflagged audit, each at its weight.
+- **Calibration.** Per layer and confidence kind, never mixed: findings' confidence against whether the owner called them defects, and a judgment's confidence against whether the call was right (a `drop` the owner called fine is right).
+- **Work saved.** For each cutoff (none is chosen): the weighted count at or above it, how many the owner called fine, the miss rate with an exact one-sided 95 % upper bound, the owner's minutes and the findings below the cutoff that the owner called defects.
+- **Arms and seeds.** An arm's findings set no final state; they are scored by key against the blind verdicts. Seed figures are per layer, category and size class, never pooled, and never in another figure.
+
+Example, from a made-up folder where a layer raised 14 findings and an audit drew 10 of its 12 dropped ones:
+
+```text
+layer reviewer (rank 2)
+  precision of raised findings : 4.6 of 14 = 32.9 %, 95 % interval 8.6 - 58.6 % (stratified cluster bootstrap, 10000 draws, seed 0; ...)
+    counted: [s1:1, d2:1.2, d3:1.2, d10:1.2]  of: [s1:1, s2:1, d1:1.2, d2:1.2, d3:1.2, ...]
+```
 
 ## Example
 

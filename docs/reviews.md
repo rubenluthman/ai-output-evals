@@ -4,7 +4,7 @@
 
 ## Folder
 
-A records folder holds `records.jsonl`. Sampled test items go in a separate folder's `seeds.jsonl`, so the layers never see them. The writer refuses a folder inside a git work tree (even one not made yet), because records of what a person decided must not travel with the code under review.
+A records folder holds `records.jsonl`. Sampled test items go in a separate folder's `seeds.jsonl`, so the layers never see them. The writer refuses a folder inside a git work tree (even one not made yet), because records of what a person decided must not travel with the code under review. One exception: the records may live in one repository that they name. Put `records_repo` on the `setup` line (and on the `seed` line, since a seeds folder has no setup line): the 40-character lowercase hex id of that repository's root commit (`git rev-list --max-parents=0 HEAD`). Later records in the file need no name of their own. The writer refuses the folder when no record in its file names the work tree's root commit, when the work tree has no commits, when the name belongs to another repository, and when two records name different ones, so a folder in the wrong place, the reviewed repository above all, cannot pass. Folders inside a `.git` folder are always refused.
 
 Every line is one JSON object with `schema` (`ai-output-evals-review-1`), `kind`, `id` (unique in the file) and `at` (UTC time). The writer, `reviews.append(folder, record)`, fills `schema`, `at` and `key`, checks the record against the earlier lines, takes an exclusive lock, and writes one whole line. A mistake is corrected by a new record with `supersedes` and `reason`, never by an edit.
 
@@ -12,7 +12,7 @@ Every line is one JSON object with `schema` (`ai-output-evals-review-1`), `kind`
 
 | Kind | One line says |
 | :--- | :--- |
-| `setup` | Layers (name, rank, confidence kinds), categories (name, definition, threshold, `judgeable`), `dataset` (`development`, `pilot` or `final`), the vocabulary version and where paths start. A later setup may add and may not change or remove |
+| `setup` | Layers (name, rank, confidence kinds), categories (name, definition, threshold, `judgeable`), `dataset` (`development`, `pilot` or `final`), the vocabulary version and where paths start; optional `records_repo`, the root commit of the one repository the records may live in. A later setup may add and may not change or remove |
 | `wave` | A set of variants (layer, model, settings, prompt hash, categories covered), the seed and the draw rates |
 | `review` | One run of a variant over a subject and round: `commit` or `tree`, `scope`, `covers`, optional `arm` (a layer's run outside the pipeline) and `reconstructed` |
 | `finding` | A claim at an item and place, with category and confidence. `key` is `item\|category\|location` |
@@ -84,7 +84,7 @@ layer reviewer (rank 2)
 
 ## The pytest plugin
 
-`ai_output_evals.pytest_reviews` turns the results of a test suite into a review layer, so its failures sit in the same report as the other layers. Load it by name, `pytest -p ai_output_evals.pytest_reviews --review-records DIR --review-config FILE`. The package registers no entry point, so a project that installs it loads the plugin only where it says so. Without `--review-records` the plugin does nothing. Put the config file and the records folder outside the repository under test; the records folder must also be outside every git work tree.
+`ai_output_evals.pytest_reviews` turns the results of a test suite into a review layer, so its failures sit in the same report as the other layers. Load it by name, `pytest -p ai_output_evals.pytest_reviews --review-records DIR --review-config FILE`. The package registers no entry point, so a project that installs it loads the plugin only where it says so. Without `--review-records` the plugin does nothing. Put the config file and the records folder outside the repository under test; the records folder must also be outside every git work tree, except one the setup names by `records_repo`; the plugin applies the same rule to the folder's existing `records.jsonl` when pytest starts.
 
 The folder needs a `setup` and a `wave` line first, since the plugin writes only the review and its findings. The config file is a JSON object:
 

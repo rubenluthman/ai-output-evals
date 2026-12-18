@@ -91,13 +91,15 @@ CONDITIONS = {
 ACTION = _enum("fix", "roadmap", "hold", "none")
 CONF_KIND = _enum(*CONFIDENCE_KINDS)
 
+COMMIT_ID = ("a 40-character lowercase hex commit id", lambda v: isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v) is not None)
+
 SPEC: dict[str, tuple[dict, dict]] = {
     "setup": (
         {"layers": ("a list of layers", lambda v: isinstance(v, list) and bool(v)),
          "categories": ("a list of categories", lambda v: isinstance(v, list) and bool(v)),
          "paths_relative_to": STR, "item_form": STR, "vocabulary_version": STR, "location_form": STR,
          "seeds": BOOL, "dataset": _enum("development", "pilot", "final")},
-        {"item_aliases": HASHED},
+        {"item_aliases": HASHED, "records_repo": COMMIT_ID},
     ),
     "wave": (
         {"variants": ("a list of variants", lambda v: isinstance(v, list) and bool(v)), "seed": INT,
@@ -146,7 +148,8 @@ SPEC: dict[str, tuple[dict, dict]] = {
         {"wave": STR, "item": STR, "seed_kind": _enum("defect", "clean", "false_flag"), "size_class": STR,
          "files": ("a list of {path, before_sha256, after_sha256}", lambda v: isinstance(v, list) and all(
              isinstance(f, dict) and STR[1](f.get("path")) and SHA[1](f.get("before_sha256")) and SHA[1](f.get("after_sha256")) for f in v))},
-        {"category": STR, "location": TEXT, "magnitude": ("a number", _is_num), "unit": STR, "key": STR},
+        {"category": STR, "location": TEXT, "magnitude": ("a number", _is_num), "unit": STR, "key": STR,
+         "records_repo": COMMIT_ID},
     ),
     "cleared": ({"seed": STR}, {}),
 }
@@ -560,7 +563,13 @@ def _git_env() -> dict:
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-def _refuse_inside_git(folder: Path) -> None:
+def _refuse_wrong_repo(folder: Path, existing, rec=None) -> None:
+    """Allow ``folder`` outside every git work tree, or inside one only when its records name that repository.
+
+    ``existing`` is the records already in the folder's file; ``rec`` is the record about to be written.
+    Any ``records_repo`` among them must be the same 40-character id, and that id must be a root commit
+    of the work tree. No name, a second name, a work tree with no commits or another repository's id: refused.
+    """
     probe = folder.resolve()
     while not probe.exists():
         probe = probe.parent
@@ -571,10 +580,34 @@ def _refuse_inside_git(folder: Path) -> None:
         r = subprocess.run(["git", "-C", str(probe), "rev-parse", "--is-inside-git-dir"], capture_output=True, text=True, env=env, check=False)
     except OSError as e:
         raise ReviewsError(f"cannot tell whether {folder} is inside a git repository: {e}") from e
-    if r.returncode == 0:
-        raise ReviewsError(f"{folder} is inside a git repository; review records are private data and belong outside every repository")
-    if "not a git repository" not in r.stderr:
-        raise ReviewsError(f"cannot tell whether {folder} is inside a git repository: {r.stderr.strip()}")
+    if r.returncode != 0:
+        if "not a git repository" not in r.stderr:
+            raise ReviewsError(f"cannot tell whether {folder} is inside a git repository: {r.stderr.strip()}")
+        names = {x["records_repo"] for x in [*existing, *([rec] if rec else [])] if isinstance(x, dict) and "records_repo" in x}
+        if len(names) > 1:
+            raise ReviewsError(f"records_repo differs between records in {folder}; one file names one repository")
+        return
+    if r.stdout.strip() == "true":
+        raise ReviewsError(f"{folder} is inside a git repository; it is the .git folder; records never go there: move the records folder")
+    names = {x.get("records_repo") for x in [*existing, *([rec] if rec else [])] if isinstance(x, dict) and "records_repo" in x}
+    where = f"{folder} is inside a git repository;"
+    if not names:
+        raise ReviewsError(f"{where} review records belong outside every repository, or in one repository the setup names: "
+                           "set records_repo to that repository's root commit in the setup, or move the folder")
+    if len(names) > 1:
+        raise ReviewsError(f"{where} its records name more than one records_repo ({', '.join(sorted(map(str, names)))}); "
+                           "one file names one repository: use the same root commit in every record, or move the folder")
+    (name,) = names
+    try:
+        q = subprocess.run(["git", "-C", str(probe), "rev-list", "--max-parents=0", "HEAD"], capture_output=True, text=True, env=env, check=False)
+    except OSError as e:
+        raise ReviewsError(f"cannot read the root commits of the repository holding {folder}: {e}") from e
+    roots = q.stdout.split() if q.returncode == 0 else []
+    if not roots:
+        raise ReviewsError(f"{where} it has no commits, so records_repo {name} cannot match; make the first commit, or move the folder")
+    if name not in roots:
+        raise ReviewsError(f"{where} records_repo {name} is not one of its root commits; "
+                           "name this repository's root commit in the setup, or move the folder")
 
 
 def append(folder, record: dict, root=None) -> dict:
@@ -584,7 +617,6 @@ def append(folder, record: dict, root=None) -> dict:
     interleave a line: the file is locked while the record is checked and written.
     """
     folder = Path(folder)
-    _refuse_inside_git(folder)
     rec = dict(record)
     kind = rec.get("kind")
     rec.setdefault("schema", SCHEMA)
@@ -593,8 +625,10 @@ def append(folder, record: dict, root=None) -> dict:
         rec.setdefault("id", f"{kind}-{uuid.uuid4().hex[:12]}")
         if kind in PIPED and all(isinstance(rec.get(n), str) for n in PIPED[kind]) and not any("|" in rec[n] for n in PIPED[kind]):
             rec.setdefault("key", key_of(rec))
-    folder.mkdir(parents=True, exist_ok=True)
     name = SEEDS_FILE if kind in SEED_KINDS else RECORDS_FILE
+    if not (folder / name).exists():
+        _refuse_wrong_repo(folder, [], rec)  # before the folder is made; a file that exists is checked under the lock
+    folder.mkdir(parents=True, exist_ok=True)
     with open(folder / name, "a+b") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
@@ -603,6 +637,7 @@ def append(folder, record: dict, root=None) -> dict:
             if err or not isinstance(old, dict) or old.get("schema") != SCHEMA or "id" not in old:
                 raise ReviewsError(err or f"{name} line {n} is not a record with schema {SCHEMA!r}; run reviews check")
             st.add(old)
+        _refuse_wrong_repo(folder, st.records, rec)
         ctx = Ctx(root=str(root) if root else None, all_ids=set(st.by_id) | {rec.get("id")})
         validate(rec, st, ctx)
         bad = [m for i, m in graph_problems(st.records + [rec]) if i == rec["id"]]

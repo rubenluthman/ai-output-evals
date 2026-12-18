@@ -97,7 +97,8 @@ class Recorder:
             cfg["commit"] = head_commit(config.rootpath)
         self.base = cfg
         try:
-            reviews._refuse_inside_git(self.dir)
+            held = reviews.load_state(self.dir).records if (self.dir / reviews.RECORDS_FILE).exists() else []
+            reviews._refuse_wrong_repo(self.dir, held)
         except reviews.ReviewsError as e:
             raise pytest.UsageError(f"--review-records: {e}") from e
         self.resolved: dict[str, dict] = {}

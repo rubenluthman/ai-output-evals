@@ -6,6 +6,7 @@ Every item, layer and category is made up.
 
 import json
 import os
+import shutil
 import subprocess
 import tomllib
 from importlib.util import find_spec
@@ -37,10 +38,10 @@ def no_git_environment(monkeypatch):
         monkeypatch.delenv(key)
 
 
-def project(pytester, tmp_path, source=CHECKS, rules=(RULE,), config=None, name="test_checks.py", drop=()):
+def project(pytester, tmp_path, source=CHECKS, rules=(RULE,), config=None, name="test_checks.py", drop=(), folder=None, setup_extra=None):
     """Make the records folder (setup and wave only), the config file and the test file; return the pytest arguments."""
-    folder = tmp_path / "data"
-    reviews.append(folder, setup_record(tmp_path))
+    folder = folder or tmp_path / "data"
+    reviews.append(folder, setup_record(tmp_path, **(setup_extra or {})))
     reviews.append(folder, wave_record())
     cfg = {"wave": "w1", "layer": "checks", "variant": "v-checks", "subject": "subj", "round": 1, "model": "model-1",
            "settings": {}, "commit": "c1", "rules": list(rules), **(config or {})}
@@ -302,3 +303,39 @@ def test_a_write_the_records_refuse_fails_the_run(pytester, tmp_path):
     result = pytester.runpytest(*args)
     assert result.ret == pytest.ExitCode.INTERNAL_ERROR
     result.stdout.fnmatch_lines(["*cannot write the records*"])
+
+
+def make_store(path):
+    """A throwaway repository with one commit; returns its root commit."""
+    path.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    def git(*a):
+        return subprocess.run(["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=nobody", "-c", "core.hooksPath=", "-c", "commit.gpgsign=false", *a],
+                              check=True, capture_output=True, text=True, env=env).stdout.strip()
+    git("init", "-q")
+    (path / "keep.txt").write_text(str(path))  # unlike content, so two repositories never share a root commit
+    git("add", "-A")
+    git("commit", "-q", "-m", "first")
+    return git("rev-list", "--max-parents=0", "HEAD")
+
+
+def test_the_plugin_accepts_a_records_folder_in_the_repository_its_setup_names(pytester, tmp_path):
+    store = tmp_path / "store"
+    root = make_store(store)
+    folder, args = project(pytester, tmp_path, folder=store / "data", setup_extra={"records_repo": root})
+    result = pytester.runpytest(*args)
+    assert result.ret != pytest.ExitCode.USAGE_ERROR
+    assert len(written(folder)[1]) == 1
+
+
+def test_the_plugin_refuses_a_records_folder_in_the_repository_under_test(pytester, tmp_path):
+    root = make_store(tmp_path / "store")
+    under_test = make_store(pytester.path / "sub")
+    outside, args = project(pytester, tmp_path, setup_extra={"records_repo": root})
+    folder = pytester.path / "sub" / "data"
+    shutil.copytree(outside, folder)  # the records were written outside; the plugin is pointed at a copy inside the repository under test
+    args = [a.replace(str(outside), str(folder)) for a in args]
+    assert under_test != root
+    result = pytester.runpytest(*args)
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*is inside a git repository;*root commit*"])

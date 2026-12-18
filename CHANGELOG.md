@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.7.1] - Unreleased
+
 ## [0.7.0] - 2026-12-18
 
 - New command `reviews` keeps and checks the records of a layered review, draws audit samples, builds a blind questions page and reports each layer's precision, recall, calibration and agreement with 95 % intervals and the records behind each figure. See [docs/reviews.md](docs/reviews.md).

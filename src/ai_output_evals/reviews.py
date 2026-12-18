@@ -21,6 +21,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from itertools import groupby
 from pathlib import Path
 
 from . import __version__
@@ -1022,6 +1023,7 @@ class Row:
     w: float
     stratum: str
     cluster: str
+    c: float = 0.0  # a confidence, for the statistics that score one
 
 
 def total(pairs) -> dict:
@@ -1082,8 +1084,284 @@ def share(label: str, rows: list[Row], **extra) -> dict:
     return fig
 
 
+# --- calibration, discrimination and agreement statistics -----------------------------------------------
+# Weighted rows: ``Row.c`` is a confidence, ``Row.num`` whether the claim was right, ``Row.w`` its weight.
+
+ECE_DRAWS = 1_000
+REPEATS_NEEDED = 30  # Pombo et al. 2023 ask for 30 or more repeat judgments
+
+
+def _by_confidence(rows: list[Row]) -> list[tuple[float, float, float]]:
+    """(confidence, weight of right rows, weight of wrong rows) for each confidence, ascending."""
+    out = []
+    for c, g in groupby(sorted(rows, key=lambda r: r.c), key=lambda r: r.c):
+        g = list(g)
+        out.append((c, math.fsum(r.w for r in g if r.num), math.fsum(r.w for r in g if not r.num)))
+    return out
+
+
+def brier(rows: list[Row]) -> float | None:
+    """The weighted mean of (confidence - outcome) squared."""
+    den = math.fsum(r.w for r in rows)
+    return math.fsum(r.w * (r.c - r.num) ** 2 for r in rows) / den if den > 0 else None
+
+
+def corp(rows: list[Row]) -> list[tuple[float, float, float]]:
+    """The CORP reliability curve (Dimitriadis, Gneiting and Jordan, PNAS 2021): the isotonic fit of the outcome on the
+    confidence by pool-adjacent-violators, as (confidence, fitted share right, weight) for each distinct confidence."""
+    blocks: list[list] = []  # [weight right, weight, [(confidence, weight)]]
+    for c, right, wrong in _by_confidence(rows):
+        blocks.append([right, right + wrong, [(c, right + wrong)]])
+        while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
+            top = blocks.pop()
+            blocks[-1][0] += top[0]
+            blocks[-1][1] += top[1]
+            blocks[-1][2] += top[2]
+    return [(c, b[0] / b[1], w) for b in blocks for c, w in b[2]]
+
+
+def brier_split(rows: list[Row]) -> dict | None:
+    """The Brier score as miscalibration - discrimination + uncertainty, each a difference of Brier scores against the
+    pooled (CORP) fit and against the overall share right, so the three add up to the Brier score."""
+    den = math.fsum(r.w for r in rows)
+    if den <= 0:
+        return None
+    fit = {c: v for c, v, _ in corp(rows)}
+    base = math.fsum(r.w * r.num for r in rows) / den
+
+    def score(f):
+        return math.fsum(r.w * (f(r) - r.num) ** 2 for r in rows) / den
+
+    pooled = score(lambda r: fit[r.c])
+    return {"miscalibration": score(lambda r: r.c) - pooled, "discrimination": score(lambda r: base) - pooled,
+            "uncertainty": base * (1 - base), "brier": score(lambda r: r.c)}
+
+
+def _percentile_interval(sorted_values) -> tuple:
+    n = len(sorted_values)
+    return sorted_values[int(0.025 * n)], sorted_values[min(n - 1, int(0.975 * n))]
+
+
+def _ece_bin_count(n: int) -> int:
+    return max(1, round(n ** (1 / 3)))
+
+
+def ece_equal_count(rows: list[Row]) -> float | None:
+    """The weighted expected calibration error on about n^(1/3) bins of equal row count (Roelofs, Cormier, Ganti and Mozer,
+    "Mitigating bias in calibration error estimation", AISTATS 2022): the weight-weighted mean gap between a bin's mean
+    confidence and its share right. Ten fixed bins leave a handful of rows each at a few hundred findings, so they read high."""
+    n = len(rows)
+    den = math.fsum(r.w for r in rows)
+    if not n or den <= 0:
+        return None
+    ordered, k, err = sorted(rows, key=lambda r: r.c), _ece_bin_count(n), 0.0
+    for i in range(k):
+        part = ordered[i * n // k:(i + 1) * n // k]
+        err += abs(math.fsum(r.w * r.c for r in part) - math.fsum(r.w * r.num for r in part))
+    return err / den
+
+
+def calibration_draws(rows: list[Row]) -> tuple[list[float], list[dict]] | None:
+    """From ``ECE_DRAWS`` draws (seed 0) of outcomes from the confidences themselves, which is what perfect calibration means:
+    the 95 % range of the equal-count error, and the consistency band of the CORP curve at each confidence, the bends it
+    would show by chance (Dimitriadis, Gneiting and Jordan, PNAS 2021)."""
+    if not rows:
+        return None
+    rng = random.Random(0)
+    ordered = sorted(rows, key=lambda r: r.c)
+    errs, fits = [], defaultdict(list)
+    for _ in range(ECE_DRAWS):
+        drawn = [Row(r.id, rng.random() < r.c, r.w, r.stratum, r.cluster, r.c) for r in ordered]
+        errs.append(ece_equal_count(drawn))
+        for c, v, _ in corp(drawn):
+            fits[c].append(v)
+    errs.sort()
+    band = [{"confidence": c, "low": lo, "high": hi} for c, v in sorted(fits.items()) for lo, hi in [_percentile_interval(sorted(v))]]
+    return list(_percentile_interval(errs)), band
+
+
+def ece_range(rows: list[Row]) -> list[float] | None:
+    """The 95 % range of the equal-count calibration error under perfect calibration."""
+    draws = calibration_draws(rows)
+    return draws[0] if draws else None
+
+
+def auroc(rows: list[Row]) -> float | None:
+    """The weighted area under the ROC curve: the weight of (right, wrong) pairs ordered correctly, ties counting half."""
+    pos = math.fsum(r.w for r in rows if r.num)
+    neg = math.fsum(r.w for r in rows if not r.num)
+    if pos <= 0 or neg <= 0:
+        return None
+    area = below = 0.0
+    for _, right, wrong in _by_confidence(rows):
+        area += right * (below + wrong / 2)
+        below += wrong
+    return area / (pos * neg)
+
+
+def average_precision(rows: list[Row]) -> float | None:
+    """The area under the precision-recall curve as a step sum over distinct confidences, high to low."""
+    pos = math.fsum(r.w for r in rows if r.num)
+    if pos <= 0:
+        return None
+    tp = fp = area = 0.0
+    for _, right, wrong in reversed(_by_confidence(rows)):
+        tp, fp = tp + right, fp + wrong
+        area += right / pos * tp / (tp + fp)
+    return area
+
+
+def risk_coverage(rows: list[Row], cutoffs=None) -> list[tuple[float, float, float | None]]:
+    """(cutoff, coverage, risk) for accepting every row at or above each cutoff: the weight accepted over the total, and the
+    weighted share of the accepted rows that are wrong. Cutoffs default to the distinct confidences, high to low."""
+    den = math.fsum(r.w for r in rows)
+    ordered = sorted(rows, key=lambda r: -r.c)
+    cutoffs = sorted({r.c for r in rows}, reverse=True) if cutoffs is None else cutoffs
+    out, k, acc, bad = [], 0, 0.0, 0.0
+    for t in cutoffs:
+        while k < len(ordered) and ordered[k].c >= t:
+            acc, bad, k = acc + ordered[k].w, bad + ordered[k].w * (not ordered[k].num), k + 1
+        out.append((t, acc / den if den else 0.0, bad / acc if acc else None))
+    return out
+
+
+def _draw_intervals(rows: list[Row], stat) -> list[tuple[float, float] | None]:
+    """Percentile intervals of each value ``stat(rows)`` returns, from a bootstrap that resamples whole clusters within
+    each stratum (``BOOTSTRAP_DRAWS`` draws, seed 0); a draw where a value is undefined leaves that draw out."""
+    groups: dict[str, dict[str, list[Row]]] = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        groups[r.stratum][r.cluster].append(r)
+    strata = [list(g.values()) for g in groups.values()]
+    rng = random.Random(0)
+    cols: list[list[float]] = []
+    for _ in range(BOOTSTRAP_DRAWS):
+        values = stat([r for clusters in strata for c in rng.choices(clusters, k=len(clusters)) for r in c])
+        cols = cols or [[] for _ in values]
+        for col, v in zip(cols, values):
+            if v is not None:
+                col.append(v)
+    out = []
+    for col in cols:
+        col.sort()
+        out.append(_percentile_interval(col) if col else None)
+    return out
+
+
+def _interval(pair) -> list[float] | None:
+    return list(pair) if pair else None
+
+
+def calibration_statistics(rows: list[Row]) -> dict:
+    """Everything the report says about one group of confidences: calibration, then discrimination."""
+    point = brier(rows)
+    grid = sorted({r.c for r in rows}, reverse=True)
+    rc = risk_coverage(rows, grid)
+    ivs = _draw_intervals(rows, lambda s: [brier(s), auroc(s), average_precision(s), *(x[2] for x in risk_coverage(s, grid))])
+    method = f"stratified cluster bootstrap, {BOOTSTRAP_DRAWS} draws, seed 0, percentile interval"
+    split = brier_split(rows)
+    draws = calibration_draws(rows)
+    return {
+        "rows": total((r.id, r.w) for r in rows),
+        "brier": {"value": point, "interval": _interval(ivs[0]), "method": method},
+        "corp": {"curve": [{"confidence": c, "fitted": v, "weight": w} for c, v, w in corp(rows)], **split,
+                 "method": "isotonic fit by pool-adjacent-violators; miscalibration - discrimination + uncertainty = Brier score",
+                 "band": draws[1] if draws else None,
+                 "band_method": f"2.5th to 97.5th percentile of the fit over {ECE_DRAWS} draws of outcomes from the confidences, seed 0"},
+        "ece": {"value": ece_equal_count(rows), "bins": _ece_bin_count(len(rows)), "perfect_calibration_range": draws[0] if draws else None,
+                "range_method": f"2.5th to 97.5th percentile of {ECE_DRAWS} draws of outcomes from the confidences, seed 0; "
+                                "equal-count bins, about n^(1/3) of them"},
+        "discrimination": {"auroc": {"value": auroc(rows), "interval": _interval(ivs[1]), "method": method},
+                           "average_precision": {"value": average_precision(rows), "interval": _interval(ivs[2]), "method": method},
+                           "risk_coverage": [{"cutoff": t, "coverage": cov, "risk": risk, "risk_interval": _interval(ivs[3 + n])}
+                                             for n, (t, cov, risk) in enumerate(rc)],
+                           "risk_method": "risk is the weighted share wrong among the rows at or above the cutoff; " + method},
+    }
+
+
+def gwet_ac1(counts) -> float | None:
+    """Gwet's AC1 (Gwet, Br J Math Stat Psychol 2008) for two raters on raised or not; counts are
+    (neither, only the second, only the first, both)."""
+    n = sum(counts)
+    if not n:
+        return None
+    po = (counts[0] + counts[3]) / n
+    pi = ((counts[2] + counts[3]) + (counts[1] + counts[3])) / (2 * n)
+    pe = 2 * pi * (1 - pi)
+    return (po - pe) / (1 - pe) if pe != 1 else None
+
+
+def krippendorff_alpha(counts) -> float | None:
+    """Krippendorff's alpha (nominal, two raters, no missing values; Krippendorff, Content Analysis, 2004) from the same
+    counts as ``gwet_ac1``; None when all the values are alike."""
+    n, differ = sum(counts), counts[1] + counts[2]
+    n_not, n_raised = 2 * counts[0] + differ, 2 * counts[3] + differ
+    return 1 - differ * (2 * n - 1) / (n_not * n_raised) if n_not and n_raised else None
+
+
+def pair_table(rows) -> dict:
+    """For two layers over ``(id, weight, caught by the first, caught by the second)``: the 2 x 2 table of catches and
+    misses, the double fault (both missed), and the joint misses seen over the joint misses independent layers would give,
+    which is each layer's own miss weight times the other's over the total weight."""
+    cells = {k: [(i, w) for i, w, a, b in rows if (a, b) == k] for k in ((True, True), (True, False), (False, True), (False, False))}
+    den = math.fsum(w for _, w, _, _ in rows)
+    miss_a, miss_b = math.fsum(w for _, w, a, _ in rows if not a), math.fsum(w for _, w, _, b in rows if not b)
+    both = math.fsum(w for _, w in cells[(False, False)])
+    expected = miss_a * miss_b / den if den else 0.0
+    return {"caught_by_both": total(cells[(True, True)]), "caught_by_first_only": total(cells[(True, False)]),
+            "caught_by_second_only": total(cells[(False, True)]), "missed_by_both": total(cells[(False, False)]),
+            "expected_joint_misses": expected, "observed_over_expected": both / expected if expected else None}
+
+
 def _ratio(num, den) -> float | None:
     return num / den if den else None
+
+
+def cohen_kappa(counts) -> float | None:
+    """Cohen's kappa for two raters on raised or not, from the same counts as ``gwet_ac1``."""
+    n = sum(counts)
+    if not n:
+        return None
+    pa, pb, po = (counts[2] + counts[3]) / n, (counts[1] + counts[3]) / n, (counts[0] + counts[3]) / n
+    pe = (1 - pa) * (1 - pb) + pa * pb
+    return (po - pe) / (1 - pe) if pe != 1 else None
+
+
+def _agreement_statistics(rows) -> list[float | None]:
+    """The share both raised, the two raised shares, kappa, AC1 and alpha from rows that each carry one item's six sums:
+    the four cell counts, then the keys both raised and the keys either raised."""
+    v = [0.0] * 6
+    for r in rows:
+        for i, x in enumerate(r.num):
+            v[i] += x
+    n = sum(v[:4])
+    return [_ratio(v[4], v[5]), _ratio(v[2] + v[3], n), _ratio(v[1] + v[3], n), cohen_kappa(v[:4]), gwet_ac1(v[:4]), krippendorff_alpha(v[:4])]
+
+
+def miss_by_fifth(rows: list[Row]) -> dict:
+    """For the rows of one layer's drops (``num`` is whether the drop was right): in each equal-count fifth of the confidence
+    range, the weighted share the owner called a defect, and whether that share falls steadily as confidence rises."""
+    ordered, n = sorted(rows, key=lambda r: r.c), len(rows)
+    k = min(5, n)
+    fifths = []
+    for i in range(k):
+        part = ordered[i * n // k:(i + 1) * n // k]
+        fifths.append(share("dropped findings the owner called a defect", [Row(r.id, not r.num, r.w, r.stratum, r.cluster, r.c) for r in part],
+                            fifth=i + 1, confidence=[part[0].c, part[-1].c]))
+    values = [f["value"] for f in fifths]
+    return {"fifths": fifths, "falls_steadily": all(a is not None and b is not None and a >= b for a, b in zip(values, values[1:])) if k > 1 else None}
+
+
+def choose_cutoff(steps, target: float) -> float | None:
+    """Fixed-sequence testing (Angelopoulos, Bates, Fisch, Lei and Schuster, "Learn then test", Annals of Applied Statistics
+    2025): the ``(cutoff, upper bound)`` steps are tried from the strictest cutoff down, and the answer is the last cutoff
+    before the first whose bound is above ``target``; None when the strictest one already fails. A cutoff that accepts
+    nothing has no bound and is skipped."""
+    chosen = None
+    for cutoff, bound in sorted(((c, b) for c, b in steps if b is not None), reverse=True):
+        if bound > target:
+            break
+        chosen = cutoff
+    return chosen
 
 
 def _stratum(a: dict) -> str:
@@ -1172,9 +1450,9 @@ class _Report:
         return {"root": root, "w": w or 0.0, "stratum": stratum, "status": status, "verdict": v, "layer": self.layer_of[f["review"]],
                 "pipe": f["review"] in self.pipe_ids and f["item"] not in self.seeded}
 
-    def row(self, fid, num, stratum=None) -> Row:
+    def row(self, fid, num, stratum=None, c=0.0) -> Row:
         i = self.info[fid]
-        return Row(fid, num, i["w"], stratum or i["stratum"], i["root"])
+        return Row(fid, num, i["w"], stratum or i["stratum"], i["root"], c)
 
     # --- git ancestry and the presence rule ---
 
@@ -1276,6 +1554,10 @@ def _layer_figures(R: _Report, known, audit_found) -> dict:
         rv = R.st.by_id[j["review"]]
         if rv["id"] in R.pipe_ids and j["finding"] in R.info:
             judgments[rv["layer"]].setdefault(j["finding"], j)
+    raised_by = defaultdict(set)  # defect cluster root -> the layers that raised any finding in it
+    for i in R.info.values():
+        if i["pipe"]:
+            raised_by[i["root"]].add(i["layer"])
     for layer in R.layers:
         mine = [(fid, i) for fid, i in R.info.items() if i["pipe"] and i["layer"] == layer]
         lay = {"layer": layer, "rank": R.rank[layer]}
@@ -1299,7 +1581,9 @@ def _layer_figures(R: _Report, known, audit_found) -> dict:
             lay["share_kept"] = share("defect units reaching the layer that it kept", reach)
         lay["recall"] = _recall(R, layer, known)
         lay["estimated_recall"] = _estimated(layer, known, audit_found)
-        lay["statistics"] = {}  # reserved: discrimination and joint misses
+        lay["statistics"] = {"only_this_layer_caught": total((u["id"], u["w"]) for u in known if u["raisers"] == {layer}),
+                             "added_false_flags": total((fid, i["w"]) for fid, i in mine if i["status"] == "fine" and raised_by[i["root"]] == {layer}),
+                             "note": "known defect units no other layer raised; this layer's findings the owner called fine that no other layer raised"}
         out[layer] = lay
     return out
 
@@ -1332,9 +1616,37 @@ def _escapes(R: _Report, known, audit_found, undrawn) -> list[dict]:
     return out
 
 
-def _agreement(R: _Report) -> list[dict]:
+def _unit_pairs(R: _Report, known, a, b) -> list[tuple]:
+    """(unit id, weight, caught by a, caught by b) for the known defect units both layers had a pass that looked at."""
+    def looked(layer, u):
+        return layer in u["raisers"] or any(R.looked(rv, u) for rv in R.pipe if rv["layer"] == layer)
+    return [(u["id"], u["w"], a in u["raisers"], b in u["raisers"]) for u in known if looked(a, u) and looked(b, u)]
+
+
+def _seed_outcomes(R: _Report) -> dict[str, dict]:
+    """For each seed: the layers whose pass looked at it, the layers that raised a finding with its key, and the layers that
+    raised any finding on its item."""
+    by_key, by_item = defaultdict(set), defaultdict(set)
+    for f in R.findings.values():
+        if f["review"] in R.pipe_ids:
+            by_key[f.get("key") or key_of(f)].add(R.layer_of[f["review"]])
+            by_item[f["item"]].add(R.layer_of[f["review"]])
+    waves = {r["wave"] for r in R.reviews}
+    return {s["id"]: {"seed": s, "looked": {rv["layer"] for rv in R.pipe if rv["wave"] == s["wave"] and s["item"] in R.scope(rv)
+                                            and (s["seed_kind"] != "defect" or s["category"] in rv["covers"])},
+                      "caught": by_key.get(s.get("key") or key_of(s), set()), "on_item": by_item.get(s["item"], set())}
+            for s in R.seeds if s["wave"] in waves}
+
+
+def _seed_pairs(outcomes, a, b) -> list[tuple]:
+    return [(i, 1.0, a in o["caught"], b in o["caught"]) for i, o in outcomes.items()
+            if o["seed"]["seed_kind"] == "defect" and a in o["looked"] and b in o["looked"]]
+
+
+def _agreement(R: _Report, known) -> list[dict]:
     """Per pair of layers that raised findings: over the cells (item, category) both covered in the same round, the share of
-    raised keys both raised and Cohen's kappa on raised or not. A cell only one layer covered is left out."""
+    raised keys both raised and Cohen's kappa, Gwet's AC1 and Krippendorff's alpha on raised or not. A cell only one layer
+    covered is left out. Beside them, over the known defect units and over the caught seeds, the 2 x 2 table of catches."""
     raisers = [layer for layer in R.layers if any(i["layer"] == layer and i["pipe"] for i in R.info.values())]
     rounds = sorted({(r["subject"], r["round"]) for r in R.pipe})
 
@@ -1351,10 +1663,12 @@ def _agreement(R: _Report) -> list[dict]:
                 keys[(f["item"], f["category"], f["location"])] = fid
         return items, covers, keys
 
+    outcomes = _seed_outcomes(R)
     out = []
     for n_a, a in enumerate(raisers):
         for b in raisers[n_a + 1:]:
-            both, either, counts = [], [], [0, 0, 0, 0]  # counts by (a raised) * 2 + (b raised)
+            both, either = [], []
+            per_item: dict[str, list[float]] = defaultdict(lambda: [0.0] * 6)  # by item, the bootstrap's clusters: 4 cells by (a raised) * 2 + (b raised), keys both raised, keys either raised
             for rnd in rounds:
                 ia, ca, ka = side(a, rnd)
                 ib, cb, kb = side(b, rnd)
@@ -1363,16 +1677,24 @@ def _agreement(R: _Report) -> list[dict]:
                 kb = {k: v for k, v in kb.items() if k[0] in items and k[1] in covers}
                 for k in ka.keys() | kb.keys():
                     (both if k in ka and k in kb else either).append(f"{rnd[0]}/{rnd[1]}/{'|'.join(k)}")
+                    per_item[k[0]][4 if k in ka and k in kb else 5] += 1
                 cells_a, cells_b = {k[:2] for k in ka}, {k[:2] for k in kb}
                 for item in items:
                     for cat in covers:
-                        counts[((item, cat) in cells_a) * 2 + ((item, cat) in cells_b)] += 1
-            n = sum(counts)
-            pa, pb, po = (counts[2] + counts[3]) / n if n else 0, (counts[1] + counts[3]) / n if n else 0, (counts[0] + counts[3]) / n if n else 0
-            pe = (1 - pa) * (1 - pb) + pa * pb
+                        per_item[item][((item, cat) in cells_a) * 2 + ((item, cat) in cells_b)] += 1
+            names = ("share_both_raised", "raised_share_first", "raised_share_second", "kappa", "ac1", "krippendorff_alpha")
+            rows = [Row(item, v, 1.0, "cells", item) for item, v in per_item.items()]
+            point = dict(zip(names, _agreement_statistics(rows)))
+            ivs = _draw_intervals(rows, _agreement_statistics) if rows else [None] * 6
             out.append({"layers": [a, b], "shared": total((k, 1) for k in both), "raised_by_either": total((k, 1) for k in both + either),
-                        "share_both_raised": _ratio(len(both), len(both) + len(either)), "cells": n, "raised_share": [pa, pb],
-                        "kappa": (po - pe) / (1 - pe) if n and pe != 1 else None, "statistics": {}})
+                        "share_both_raised": point["share_both_raised"], "cells": round(sum(sum(v[:4]) for v in per_item.values())),
+                        "raised_share": [point["raised_share_first"] or 0, point["raised_share_second"] or 0],
+                        "kappa": point["kappa"],
+                        "statistics": {"ac1": point["ac1"], "krippendorff_alpha": point["krippendorff_alpha"],
+                                       "intervals": {name: _interval(iv) for name, iv in zip(names, ivs)},
+                                       "intervals_method": f"bootstrap over items, {BOOTSTRAP_DRAWS} draws, seed 0, percentile interval",
+                                       "known_units": pair_table(_unit_pairs(R, known, a, b)),
+                                       "seeds": pair_table(_seed_pairs(outcomes, a, b))}})
     return out
 
 
@@ -1381,23 +1703,26 @@ def _calibration(R: _Report) -> list[dict]:
     for fid, i in R.info.items():
         f = R.findings[fid]
         if i["pipe"] and i["status"] in ("defect", "fine") and f.get("confidence") is not None:
-            groups[(i["layer"], f["confidence_kind"], "findings")].append((fid, f["confidence"], i["status"] == "defect", i["w"]))
+            groups[(i["layer"], f["confidence_kind"], "findings")].append(R.row(fid, i["status"] == "defect", c=f["confidence"]))
     for j in R.st.live("judgment"):
         i = R.info.get(j["finding"])
         rv = R.st.by_id[j["review"]]
         if i and i["pipe"] and rv["id"] in R.pipe_ids and j["call"] in ("keep", "drop") and j.get("confidence") is not None and i["status"] in ("defect", "fine"):
             right = i["status"] == ("defect" if j["call"] == "keep" else "fine")
-            groups[(rv["layer"], j["confidence_kind"], j["call"])].append((j["finding"], j["confidence"], right, i["w"]))
+            groups[(rv["layer"], j["confidence_kind"], j["call"])].append(R.row(j["finding"], right, c=j["confidence"]))
     out = []
     for (layer, kind, what), rows in sorted(groups.items()):
-        bins, err = calibration_bins([(c, ok, w) for _, c, ok, w in rows])
-        out.append({"layer": layer, "confidence_kind": kind, "of": what, "error": err, "statistics": {},
-                    "bins": [{"low": b.low, "weight": total((fid, w) for fid, c, _, w in rows if bin_index(c) == round(b.low * 10)),
+        bins, err = calibration_bins([(r.c, r.num, r.w) for r in rows])
+        stats = calibration_statistics(rows)
+        if what == "drop":
+            stats["miss_by_fifth"] = miss_by_fifth(rows)
+        out.append({"layer": layer, "confidence_kind": kind, "of": what, "error": err, "statistics": stats,
+                    "bins": [{"low": b.low, "weight": total((r.id, r.w) for r in rows if bin_index(r.c) == round(b.low * 10)),
                               "confidence": b.confidence, "share": b.share} for b in bins]})
     return out
 
 
-def _work_saved(R: _Report, cutoffs) -> list[dict]:
+def _work_saved(R: _Report, cutoffs, alpha=0.05) -> list[dict]:
     groups: dict[tuple, list] = defaultdict(list)
     for fid, i in R.info.items():
         f = R.findings[fid]
@@ -1418,8 +1743,8 @@ def _work_saved(R: _Report, cutoffs) -> list[dict]:
             out.append({"layer": layer, "confidence_kind": kind, "cutoff": c,
                         "accepted": total((fid, i["w"]) for fid, i in above), "of_them_fine": total((fid, i["w"]) for fid, i in fine),
                         "miss_rate": _ratio(math.fsum(i["w"] for _, i in fine), math.fsum(i["w"] for _, i in above)),
-                        "miss_rate_rows": [k, n], "miss_rate_upper_bound": clopper_pearson_upper(k, n),
-                        "bound_method": "Clopper-Pearson, one-sided 95 %, on unweighted rows",
+                        "miss_rate_rows": [k, n], "miss_rate_upper_bound": clopper_pearson_upper(k, n, alpha),
+                        "bound_method": f"Clopper-Pearson, one-sided {100 * (1 - alpha):g} %, on unweighted rows",
                         "time_open_ms": total(ms),
                         "defects_below_cutoff": total((fid, i["w"]) for fid, conf, i in rows if conf < c and i["status"] == "defect")})
     return out
@@ -1463,6 +1788,37 @@ def _seed_figures(R: _Report, pipe_reviews, seeds) -> list[dict]:
                 if s["item"] in R.item_verdicts and R.item_verdicts[s["item"]]["call"] in ("defect", "fine")]
         out.append(share("owner's recall on seeds", rows, kind="owner", category=cat, size_class=size))
     return out
+
+
+def _cutoff_choice(work_saved, target, alpha) -> list[dict]:
+    steps = defaultdict(list)
+    for w in work_saved:
+        steps[(w["layer"], w["confidence_kind"])].append((w["cutoff"], w["miss_rate_upper_bound"]))
+    return [{"layer": layer, "confidence_kind": kind, "miss_target": target, "alpha": alpha, "cutoff": choose_cutoff(st, target),
+             "tested": [{"cutoff": c, "upper_bound": b, "passed": b <= target} for c, b in sorted(st, reverse=True) if b is not None],
+             "method": "fixed-sequence testing from the strictest cutoff down; the last cutoff before the first whose exact one-sided "
+                       f"{100 * (1 - alpha):g} % upper bound on the miss rate is above the target"}
+            for (layer, kind), st in sorted(steps.items())]
+
+
+def _owner_agreement(R: _Report) -> dict:
+    """The owner's own agreement on repeat questions with their earlier call (defect or fine only), with the repeat count."""
+    pairs = []
+    for v in R.st.live("verdict"):
+        first = R.st.by_id.get(v.get("repeat_of"))
+        if first and v.get("rater", "owner") == "owner" and R.subject_ok(v) and {first["call"], v["call"]} <= {"defect", "fine"}:
+            pairs.append((v, first))
+
+    def figures(group):
+        counts = [0, 0, 0, 0]
+        for v, first in group:
+            counts[(first["call"] == "defect") * 2 + (v["call"] == "defect")] += 1
+        n = len(group)
+        return {"repeats": total((v["id"], 1) for v, _ in group),
+                "agreement": share("owner repeated the earlier call", [Row(v["id"], v["call"] == first["call"], 1, "repeats", v["id"]) for v, first in group]),
+                "kappa": cohen_kappa(counts), "ac1": gwet_ac1(counts),
+                "note": None if n >= REPEATS_NEEDED else f"{n} repeats; 30 or more are needed (Pombo et al. 2023), so read no ceiling from these"}
+    return {"all": figures(pairs), "by_basis": {b: figures([(v, f) for v, f in pairs if f.get("basis") == b]) for b in ("objective", "taste")}}
 
 
 def _arms(R: _Report) -> list[dict]:
@@ -1515,15 +1871,23 @@ def _flags(R: _Report) -> dict:
         q = (v.get("choices_file") or {}).get("question")
         if b and q in b["questions"] and v.get("time_open_ms") is not None:
             modes.setdefault(b["questions"][q]["mode"], []).append(v["time_open_ms"])
-    seeds = defaultdict(list)
-    for s in R.seeds:
+    seeds = {k: [] for k in ("layers right", "layers wrong", "no layer covered it")}
+    for o in _seed_outcomes(R).values():
+        s = o["seed"]
         v = R.item_verdicts.get(s["item"])
-        if s["seed_kind"] == "defect" and v and v["call"] in ("defect", "fine"):
-            caught = any(R.findings[fid]["item"] == s["item"] and i["pipe"] for fid, i in R.info.items())
-            seeds["a layer raised it" if caught else "no layer raised it"].append(Row(s["id"], v["call"] == "defect", 1, "seeds", s["id"]))
+        if not v or v["call"] not in ("defect", "fine"):
+            continue
+        kind = s["seed_kind"]
+        if not o["looked"]:
+            state = "no layer covered it"
+        elif kind == "defect":
+            state = "layers right" if o["caught"] else "layers wrong"
+        else:  # a clean control or a planted false flag: the layers are right to leave it alone
+            state = "layers wrong" if (o["on_item"] if kind == "clean" else o["caught"]) else "layers right"
+        seeds[state].append(Row(s["id"], v["call"] == ("defect" if kind == "defect" else "fine"), 1, "seeds", s["id"]))
     return {"flags_shown_verdicts": total((v["id"], 1) for v in R.shown), "revising": total((v["id"], 1) for v in revised),
             "changed": total(changed), "changed_to_defect": total(to_defect), "changed_to_fine": total(to_fine),
-            "owner_recall_on_seeds_by_layers": [share("owner called the seeded defect a defect", rows, layers=k) for k, rows in sorted(seeds.items())],
+            "owner_accuracy_on_seeds_by_layers": [share("owner's call on seeds was right", rows, layers=k) for k, rows in seeds.items()],
             "median_time_open_ms_by_question_form": {m: statistics.median(t) for m, t in sorted(modes.items())}}
 
 
@@ -1537,8 +1901,11 @@ def _sha_file(path) -> str | None:
     return _sha256(p.read_bytes()) if p.is_file() else None
 
 
-def report(folder, repo=None, subject=None, include_reconstructed=False, seeds_dir=None, root=None, cutoffs=DEFAULT_CUTOFFS) -> dict:
+def report(folder, repo=None, subject=None, include_reconstructed=False, seeds_dir=None, root=None, cutoffs=DEFAULT_CUTOFFS,
+           miss_target=None, alpha=0.05) -> dict:
     """The report as a dictionary: every figure with its count, interval, method and the ids and weights behind it."""
+    if not 0 < alpha < 1 or (miss_target is not None and not 0 < miss_target < 1):
+        raise ReviewsError("--alpha and --miss-target must lie between 0 and 1")
     st = load_state(folder)
     if st.setup is None:
         raise ReviewsError("the folder has no setup record")
@@ -1547,13 +1914,16 @@ def report(folder, repo=None, subject=None, include_reconstructed=False, seeds_d
     R = _Report(st, seeds_dir, repo, subject, include_reconstructed, root)
     known, audit_found, undrawn = _units(R)
     kinds = Counter(r["kind"] for r in st.records)
+    work_saved = _work_saved(R, cutoffs, alpha)
     rep = {"schema": REPORT_SCHEMA,
            "header": {"package_version": __version__, "records_sha256": _sha_file(Path(folder) / RECORDS_FILE),
                       "seeds_sha256": _sha_file(Path(seeds_dir) / SEEDS_FILE) if seeds_dir else None, "records": dict(kinds),
                       "dataset": st.setup["dataset"], "subject": subject, "reconstructed_included": include_reconstructed,
                       "ancestry": "git" if repo else "equal commits only (no --repo)"},
            "layers": _layer_figures(R, known, audit_found), "escapes": _escapes(R, known, audit_found, undrawn),
-           "agreement": _agreement(R), "calibration": _calibration(R), "work_saved": _work_saved(R, cutoffs),
+           "agreement": _agreement(R, known), "calibration": _calibration(R), "work_saved": work_saved,
+           "cutoff_choice": _cutoff_choice(work_saved, miss_target, alpha) if miss_target is not None else [],
+           "owner_agreement": _owner_agreement(R),
            "taste": _taste(R), "arms": _arms(R), "flags_shown": _flags(R),
            "seeds": _seed_figures(R, R.pipe, R.seeds) if R.seeds else [],
            "statistics": {}}  # reserved for the later statistics
@@ -1562,6 +1932,10 @@ def report(folder, repo=None, subject=None, include_reconstructed=False, seeds_d
 
 def _fmt(x) -> str:
     return "-" if x is None else f"{x:.3g}"
+
+
+def _ivfmt(iv) -> str:
+    return "(no interval)" if iv is None else f"[{_fmt(iv[0])}, {_fmt(iv[1])}]"
 
 
 def _pairs(t: dict) -> str:
@@ -1613,18 +1987,48 @@ def render(rep: dict) -> str:
         lines.append("agreement between layers")
         for a in rep["agreement"]:
             lines.append(f"  {a['layers'][0]} and {a['layers'][1]}: both raised {_fmt(a['share_both_raised'])} of the keys either raised "
-                         f"({_fmt(a['shared']['total'])} of {_fmt(a['raised_by_either']['total'])}); kappa {_fmt(a['kappa'])} over {a['cells']} cells")
+                         f"({_fmt(a['shared']['total'])} of {_fmt(a['raised_by_either']['total'])}); kappa {_fmt(a['kappa'])}, AC1 "
+                         f"{_fmt(a['statistics']['ac1'])}, alpha {_fmt(a['statistics']['krippendorff_alpha'])} over {a['cells']} cells")
+            iv = a["statistics"]["intervals"]
+            lines.append("    95 % intervals: " + ", ".join(f"{n.replace('_', ' ')} {_ivfmt(iv[n])}" for n in iv) + f"; raised share {_fmt(a['raised_share'][0])} and {_fmt(a['raised_share'][1])}")
+            for name, key in (("known defect units", "known_units"), ("seeds", "seeds")):
+                t = a["statistics"][key]
+                lines.append(f"    {name}: both caught {_fmt(t['caught_by_both']['total'])}, only {a['layers'][0]} {_fmt(t['caught_by_first_only']['total'])}, "
+                             f"only {a['layers'][1]} {_fmt(t['caught_by_second_only']['total'])}, both missed {_fmt(t['missed_by_both']['total'])}; "
+                             f"joint misses over expected {_fmt(t['observed_over_expected'])}")
     if rep["calibration"]:
         lines.append("calibration")
         for c in rep["calibration"]:
             lines.append(f"  {c['layer']} {c['confidence_kind']} {c['of']}: error {_fmt(c['error'])}; "
                          + "; ".join(f"{b['low']:.1f}: weight {_fmt(b['weight']['total'])} conf {_fmt(b['confidence'])} right {_fmt(b['share'])}" for b in c["bins"]))
+            st = c["statistics"]
+            lines.append(f"    Brier {_fmt(st['brier']['value'])} {_ivfmt(st['brier']['interval'])}; miscalibration {_fmt(st['corp']['miscalibration'])} - "
+                         f"discrimination {_fmt(st['corp']['discrimination'])} + uncertainty {_fmt(st['corp']['uncertainty'])}; "
+                         f"error {_fmt(st['ece']['value'])} on {st['ece']['bins']} equal-count bins, where perfect calibration gives "
+                         f"{_ivfmt(st['ece']['perfect_calibration_range'])}")
+            if "miss_by_fifth" in st:
+                m = st["miss_by_fifth"]
+                lines.append("    owner called a defect, by fifth of confidence: " + "; ".join(
+                    f"{_fmt(f['confidence'][0])}-{_fmt(f['confidence'][1])}: {_fmt(f['value'])} {_ivfmt(f['interval'])}" for f in m["fifths"])
+                    + f"; falls steadily: {m['falls_steadily']}")
+            d = st["discrimination"]
+            lines.append(f"    AUROC {_fmt(d['auroc']['value'])} {_ivfmt(d['auroc']['interval'])}; average precision "
+                         f"{_fmt(d['average_precision']['value'])} {_ivfmt(d['average_precision']['interval'])}; risk at coverage: "
+                         + ", ".join(f"{_fmt(x['coverage'])}: {_fmt(x['risk'])}" for x in d["risk_coverage"]))
     if rep["work_saved"]:
         lines.append("work saved at each cutoff (none is chosen)")
         for w in rep["work_saved"]:
             lines.append(f"  {w['layer']} {w['confidence_kind']} >= {w['cutoff']}: accepted {_fmt(w['accepted']['total'])}, fine among them "
                          f"{_fmt(w['of_them_fine']['total'])}, miss rate {_fmt(w['miss_rate'])}, upper bound {_fmt(w['miss_rate_upper_bound'])} "
                          f"({w['bound_method']}), owner's time {_fmt(w['time_open_ms']['total'] / 60000)} min, defects below {_fmt(w['defects_below_cutoff']['total'])}")
+    for c in rep["cutoff_choice"]:
+        lines.append(f"chosen cutoff, {c['layer']} {c['confidence_kind']}: {_fmt(c['cutoff'])} for a miss rate of at most {c['miss_target']} "
+                     f"({c['method']}); tested: " + ", ".join(f"{t['cutoff']}: bound {_fmt(t['upper_bound'])}" for t in c["tested"]))
+    oa = rep["owner_agreement"]
+    lines.append("owner's agreement with their own earlier calls on repeat questions")
+    for name, g in (("all", oa["all"]), *oa["by_basis"].items()):
+        lines.append(f"  {name}: {_fmt(g['repeats']['total'])} repeats; kappa {_fmt(g['kappa'])}, AC1 {_fmt(g['ac1'])}" + (f"; note: {g['note']}" if g["note"] else ""))
+        fig(g["agreement"], "    ")
     for a in rep["arms"]:
         lines.append(f"arm {a['arm']}")
         fig(a["precision"])
@@ -1637,7 +2041,7 @@ def render(rep: dict) -> str:
     lines.append("flags shown")
     for k in ("flags_shown_verdicts", "revising", "changed", "changed_to_defect", "changed_to_fine"):
         count(k.replace("_", " "), f[k])
-    for x in f["owner_recall_on_seeds_by_layers"]:
+    for x in f["owner_accuracy_on_seeds_by_layers"]:
         fig(x)
     if f["median_time_open_ms_by_question_form"]:
         lines.append(f"  median time open (ms) by question form: {f['median_time_open_ms_by_question_form']}")

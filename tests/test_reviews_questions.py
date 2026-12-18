@@ -7,6 +7,7 @@ and item-h. With rate 1 and minimum 0 an audit draws all of a population.
 """
 
 import json
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -65,7 +66,10 @@ def test_the_page_tells_no_layer_call_confidence_claim_category_or_finding_id(tm
     page = json.loads(text)
     assert all(set(q) <= {"id", "item", "master", "features", "text", "place_note", "location"} for q in page["questions"])
     assert [q["id"] for q in page["questions"]] == [f"q0{i}" for i in range(1, 7)]
-    for word in ("f1", "f2", "f3", "f5", "checks", "reviewer", "final", "claim", "keep", "drop", "confidence", "cat-", "seed", "surfaced", "sample", "source"):
+    # The page's random hex ids can hold "f2" inside a longer token, so finding ids are matched as whole tokens.
+    for fid in ("f1", "f2", "f3", "f5"):
+        assert not re.search(rf"\b{fid}\b", text), fid
+    for word in ("checks", "reviewer", "final", "claim", "keep", "drop", "confidence", "cat-", "seed", "surfaced", "sample", "source"):
         assert word not in text, word
 
 

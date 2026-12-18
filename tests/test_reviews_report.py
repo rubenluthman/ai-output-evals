@@ -39,12 +39,13 @@ def fresh(tmp_path, specs, **setup_extra):
     return folder
 
 
-def weighted(tmp_path):
+def weighted(tmp_path, conf=None):
     folder = build(tmp_path)
     ids = ["s1", "s2"] + [f"d{i}" for i in range(1, 13)]
     for fid in ids:
         item = "item-a" if fid[0] == "s" else "item-b"
-        finding(folder, fid, item, "cat-1", review="r2", location=fid, confidence=0.9, confidence_kind="stated")
+        finding(folder, fid, item, "cat-1", review="r2", location=fid,
+                confidence=(conf or {}).get(fid, 0.9), confidence_kind="stated")
     for n, fid in enumerate(ids):
         judgment(folder, f"j{n}", "r3", fid, "keep" if fid[0] == "s" else "drop")
     drawn = audit(folder, rate=0.25, minimum=10)["drawn"]
@@ -233,8 +234,8 @@ def test_intervals_by_hand():
     lo, hi = reviews.wilson(0, 10)
     # 0 of 10: centre 0.13877, half-width 0.13877: the interval is 0 to 0.2775, not a point.
     assert lo == pytest.approx(0, abs=1e-12) and hi == pytest.approx(0.2775, abs=1e-4)
-    # An exact one-sided 95 % bound on 0 of 29 is 1 - 0.05 ** (1 / 29) = 0.0982; Wilson would give 0.117.
-    assert reviews.clopper_pearson_upper(0, 29) == pytest.approx(1 - 0.05 ** (1 / 29), abs=1e-6)
+    # An exact one-sided 95 % bound on 0 of 29 is 1 - 0.05 ** (1 / 29) = 0.0981; Wilson would give 0.117.
+    assert reviews.clopper_pearson_upper(0, 29) == pytest.approx(1 - 0.05 ** (1 / 29), abs=1e-9)
     assert reviews.clopper_pearson_upper(29, 29) == 1.0 and reviews.clopper_pearson_upper(0, 0) is None
 
 
@@ -254,10 +255,10 @@ def test_the_work_saved_at_a_cutoff_gives_the_exact_bound_on_the_miss_rate(tmp_p
         finding(folder, f"f{n}", "item-a", "cat-1", review="r2", location=f"l{n}", confidence=0.9, confidence_kind="stated")
         verdict(folder, f"v{n}", f"f{n}", "defect", time_open_ms=6000)
     ws = {w["cutoff"]: w for w in reviews.report(folder)["work_saved"]}
-    # All 29 findings sit at 0.9 and are defects, so none is fine: 0 of 29, bound 1 - 0.05 ** (1 / 29) = 0.0982, and 29 * 6 s = 2.9 min.
+    # All 29 findings sit at 0.9 and are defects, so none is fine: 0 of 29, bound 1 - 0.05 ** (1 / 29) = 0.0981, and 29 * 6 s = 2.9 min.
     w = ws[0.9]
     assert (w["accepted"]["total"], w["of_them_fine"]["total"], w["miss_rate"]) == (29, 0, 0.0)
-    assert w["miss_rate_upper_bound"] == pytest.approx(0.0982, abs=1e-4)
+    assert w["miss_rate_upper_bound"] == pytest.approx(1 - 0.05 ** (1 / 29), abs=1e-9)
     assert w["time_open_ms"]["total"] == 29 * 6000
     assert (ws[0.95]["accepted"]["total"], ws[0.95]["miss_rate_upper_bound"]) == (0, None)
 

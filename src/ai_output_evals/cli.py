@@ -290,7 +290,7 @@ def _reviews_verdicts(a: argparse.Namespace) -> int:
 
 def _reviews_report(a: argparse.Namespace) -> int:
     cutoffs = tuple(float(x) for x in a.cutoffs.split(","))
-    rep = reviews.report(a.folder, a.repo, a.subject, a.include_reconstructed, a.seeds, a.root, cutoffs)
+    rep = reviews.report(a.folder, a.repo, a.subject, a.include_reconstructed, a.seeds, a.root, cutoffs, a.miss_target, a.alpha)
     print(reviews.render(rep), end="")
     if a.json:
         reviews.write_json(rep, a.json)
@@ -423,6 +423,8 @@ def main(argv: list[str] | None = None) -> int:
     rr.add_argument("--seeds", metavar="DIR", help="seeds folder (needed when the setup says seeds: true)")
     rr.add_argument("--include-reconstructed", action="store_true")
     rr.add_argument("--cutoffs", default=",".join(str(c) for c in reviews.DEFAULT_CUTOFFS), help="confidence cutoffs (default: %(default)s)")
+    rr.add_argument("--miss-target", type=float, metavar="T", help="choose each layer's cutoff: the last one whose miss rate is shown at most T by fixed-sequence testing")
+    rr.add_argument("--alpha", type=float, default=0.05, help="the error level of that test and of the bounds (default: %(default)s)")
     rr.add_argument("--json", metavar="FILE", help="also write the figures as JSON, each number with its [id, weight] pairs")
 
     rvd = rvs.add_parser("verdicts", help="turn the page's picks into verdict records")

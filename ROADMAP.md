@@ -2,6 +2,7 @@
 
 ## Active for consumers
 
+- Lower `requires-python` from 3.13 to 3.11, so typeface-production and the font repositories made from its template, whose build workflow runs Python 3.11, can depend on this package: `uv` refuses a dependency whose floor is above the project's own. The floor was set at 3.13 when the package was made, with no recorded reason. Every module imports on 3.11 and 3.12, and the review, plugin, picks and statistics tests pass on 3.11 (163 tests, run 2026-12-19 with the dev group's packages); the rest of the suite was not run there. Run the whole suite on 3.11, including the `inspect` extra, and test 3.11 and the newest release in CI, as typeface-production does. Update the README and `AGENTS.md`. Done when the full suite passes on both and `uv lock` resolves with the new floor. Must not break: the pass count on the newest release. Needed before typeface-production's first record converter imports this package.
 
 ## Active in the package
 

@@ -180,7 +180,10 @@ def test_the_shown_arm_adds_the_flags_from_the_start(tmp_path):
     flagged = [q for q in page["questions"] if "flags" in q]
     assert len(page["questions"]) == 6 and len(flagged) == 1
     assert batch["questions"][flagged[0]["id"]]["mode"] == "shown"
-    assert flagged[0]["flags"]["calls"] and flagged[0]["flags"]["raised_by"] == "checks"
+    flags = flagged[0]["flags"]
+    assert flags["calls"] and "raised_by" not in flags and all(set(c) == {"call", "confidence"} for c in flags["calls"])
+    # no layer name anywhere in the flags, however it is nested
+    assert not {"checks", "reviewer", "final"} & set(re.findall(r'"([^"]*)"', json.dumps(flags)))
 
 
 def picks(page, **over):

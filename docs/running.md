@@ -21,12 +21,13 @@ The program is any command. `{case}` becomes the case folder, `{out}` an empty o
     "seed": 7,
     "temperature": 0.2,
     "input_tokens": 1800,
-    "output_tokens": 420
+    "output_tokens": 420,
+    "thinking_tokens": 0
   }
 }
 ```
 
-`note` is Markdown. `transcript` is plain text, for a speech engine; it is optional, and a missing one scores 1.0 on `wer` when the case has a reference transcript. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. The program exits with status 0; any other status is recorded as an error for that row. The program must not read `answer_key.json`.
+`note` is Markdown. `transcript` is plain text, for a speech engine; it is optional, and a missing one scores 1.0 on `wer` when the case has a reference transcript. Citations look like `[slide 3]`, `[slides 2-4]`, `[bild 2]` or `[p. 5]`. An answer counts as answered when its text is not empty and `open` is not true. Every `meta` key is optional; what the program reports is stored on each row, and the token counts feed the money guard. `thinking_tokens` is for a provider whose usage report counts a model's thinking apart from its answer while it bills both as output; the guard charges it at the output price. Leave it out when `output_tokens` already counts the thinking. The program exits with status 0; any other status is recorded as an error for that row. The program must not read `answer_key.json`.
 
 ## Output
 
@@ -75,7 +76,7 @@ By default every API-key-like environment variable (`*_API_KEY`, `*_TOKEN`, `*SE
 ai-output-evals run cases/ --cmd "my-program {case} {out}" --paid anthropic --model claude-sonnet-5-5 --max-cost 2.00
 ```
 
-It prints a rough estimate from a dated price table (`ai-output-evals prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The estimate assumes 4,000 output tokens per run; set `--est-output-tokens N` to what your program writes. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/decisions/001-money-guard.md](decisions/001-money-guard.md).
+It prints a rough estimate from a dated price table (`ai-output-evals prices`), asks you to type a confirmation phrase at a terminal, passes that one provider's key and nothing else, runs one case at a time, and stops starting programs once spend reported through `meta` token counts reaches the cap. A program that reports no token counts is charged the full estimate for each run. The estimate assumes 4,000 output tokens per run; set `--est-output-tokens N` to what your program writes, thinking included. The cap is checked before each run, counting runs in progress, so only a single run's own cost beyond its estimate can overshoot it. The reason for this design is in [docs/decisions/001-money-guard.md](decisions/001-money-guard.md).
 
 ## Using the `inspect` command
 

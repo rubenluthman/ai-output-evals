@@ -2,6 +2,9 @@
 
 ## [0.7.1] - Unreleased
 
+- The money guard charges an optional `thinking_tokens` count from the program at the output price, for providers that report thinking apart from the answer. A value that is not a whole number of zero or more charges the full estimate. Run rows keep it under `provenance.program`.
+- A review question that shows the layers' flags no longer names the layers: `raised_by` and each call's `layer` are gone from the page. The `batch` line still maps each question back to its findings.
+
 ## [0.7.0] - 2026-12-18
 
 - New command `reviews` keeps and checks the records of a layered review, draws audit samples, builds a blind questions page and reports each layer's precision, recall, calibration and agreement with 95 % intervals and the records behind each figure. See [docs/reviews.md](docs/reviews.md).

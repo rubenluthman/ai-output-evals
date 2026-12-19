@@ -49,7 +49,7 @@ class PaidPlan:
     max_cost: float
     runs: int
     est_input_tokens: int  # per run
-    est_output_tokens: int  # per run
+    est_output_tokens: int  # per run, thinking included
 
     @property
     def est_run_cost(self) -> float:
@@ -180,8 +180,11 @@ class Ledger:
         price = self.plan.provider.prices[self.plan.model]
         meta = meta or {}
         i, o = meta.get("input_tokens"), meta.get("output_tokens")
-        if _is_count(i) and _is_count(o):
-            cost = price.cost(i, o)
+        # Some providers report thinking apart from the answer and bill both as output. A program that
+        # already counts thinking in output_tokens and sends it again is charged twice, which errs safe.
+        t = meta.get("thinking_tokens")
+        if _is_count(i) and _is_count(o) and (t is None or _is_count(t)):
+            cost = price.cost(i, o + (t or 0))
         else:
             cost = self.plan.est_run_cost
         with self._lock:

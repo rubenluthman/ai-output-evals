@@ -3,7 +3,7 @@ Status: Active · 2026-12-18
 
 ## Decision
 
-A layered review keeps its records in one append-only JSON Lines file (`ai-output-evals-review-1`), written and checked by `ai-output-evals reviews`. Nothing is edited: a correction is a new line with `supersedes`. The person who decides a sample sees a page of opaque question ids with the item and place only, never the layer, call, confidence or claim. Audit draws are seeded and recorded, and a repeat of some earlier answers is asked after a delay. The format, commands and rules are in [docs/reviews.md](../reviews.md), the code in `src/ai_output_evals/reviews.py`.
+A layered review keeps its records in one append-only JSON Lines file (`ai-output-evals-review-1`), written and checked by `ai-output-evals reviews`. Nothing is edited: a correction is a new line with `supersedes`. The person who decides a sample sees a page of opaque question ids with the item and place only, never the layer, call, confidence or claim. Where a question shows the layers' flags, it still never names a layer. Audit draws are seeded and recorded, and a repeat of some earlier answers is asked after a delay. The format, commands and rules are in [docs/reviews.md](../reviews.md), the code in `src/ai_output_evals/reviews.py`.
 
 ## Why
 

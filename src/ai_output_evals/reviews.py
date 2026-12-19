@@ -923,11 +923,11 @@ def questions(folder, subject, rnd, seed=None, seeds_dir=None, repeat_rate=0.1, 
     page, batch_q = [], {}
 
     def flags(f):
+        # No layer names: knowing which layer spoke pulls the person toward that layer's standing, not the evidence.
         calls = sorted(((st.layers()[st.by_id[j["review"]]["layer"]]["rank"], j) for j in st.live("judgment") if j["finding"] == f["id"]), key=lambda t: t[0])
         return {"claim": f.get("claim"), "category": f["category"], "confidence": f.get("confidence"),
                 "measure": {n: f.get(f"measure_{n}") for n in ("name", "value", "unit", "limit")},
-                "raised_by": st.by_id[f["review"]]["layer"],
-                "calls": [{"layer": st.by_id[j["review"]]["layer"], "call": j["call"], "confidence": j.get("confidence")} for _, j in calls]}
+                "calls": [{"call": j["call"], "confidence": j.get("confidence")} for _, j in calls]}
 
     def emit(entry, f, with_flags, **extra):
         qid = f"q{len(page) + 1:02d}"

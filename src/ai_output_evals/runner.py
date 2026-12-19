@@ -209,7 +209,7 @@ def collect_output(out_dir: Path) -> Collected:
         return Collected(Output(), {}, f"output.json is not valid: {e}")
 
 
-PROGRAM_META_KEYS = ("git_commit", "model", "prompt_hash", "seed", "temperature", "input_tokens", "output_tokens")
+PROGRAM_META_KEYS = ("git_commit", "model", "prompt_hash", "seed", "temperature", "input_tokens", "output_tokens", "thinking_tokens")
 
 
 def provenance(

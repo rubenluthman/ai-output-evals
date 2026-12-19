@@ -40,7 +40,7 @@ A finding's state comes from the judgments of the layers in rank order: the firs
 
 ### The question page
 
-The page shows each question as an opaque id (`q01`, `q02`, …) with the item and the place. It does not show the layer, call, confidence, claim, category or any id from the records, so the person decides without knowing what a layer thought. Questions come from surviving findings, the audit draws, seeded items, and a repeat of some earlier verdicts after `--repeat-after` days. A share of questions is asked in a decide-first form: the person picks before the layers' flags appear, then may revise. The `batch` line holds the id map; the page text is hashed so the file can be checked later.
+The page shows each question as an opaque id (`q01`, `q02`, …) with the item and the place. It does not show the layer, call, confidence, claim, category or any id from the records, so the person decides without knowing what a layer thought. Questions come from surviving findings, the audit draws, seeded items, and a repeat of some earlier verdicts after `--repeat-after` days. A share of questions is asked in a decide-first form: the person picks before the layers' flags appear, then may revise. The flags give the claim, category, confidence, measure and each layer's call in rank order, but never a layer's name, so the person weighs the evidence and not which layer spoke. The `batch` line holds the id map; the page text is hashed so the file can be checked later.
 
 `reviews verdicts` maps each pick through the batch. A pick that has not changed since the last import adds no line; a changed pick adds a verdict that supersedes the old one. A revised decide-first pick links to the first with `revises` and sets `flags_shown`.
 

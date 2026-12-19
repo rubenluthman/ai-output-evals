@@ -102,6 +102,22 @@ def test_ledger_stops_at_the_cap_using_reported_tokens():
     assert led.stopped
 
 
+def test_ledger_charges_thinking_tokens_at_the_output_price():
+    p = plan(max_cost=1.0, est_input_tokens=100_000, est_output_tokens=10_000)
+    led = guard.Ledger(p)
+    # 200k in + (20k out + 30k thinking) at $2/$10 = $0.40 + $0.50
+    assert led.record({"input_tokens": 200_000, "output_tokens": 20_000, "thinking_tokens": 30_000}) == pytest.approx(0.9)
+    # null is the same as not reported
+    assert led.record({"input_tokens": 200_000, "output_tokens": 20_000, "thinking_tokens": None}) == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("thinking", [-1, 1.5, "10", True])
+def test_ledger_charges_the_estimate_when_thinking_tokens_are_invalid(thinking):
+    p = plan(max_cost=1.0, est_input_tokens=100_000, est_output_tokens=10_000)
+    led = guard.Ledger(p)
+    assert led.record({"input_tokens": 100, "output_tokens": 10, "thinking_tokens": thinking}) == pytest.approx(p.est_run_cost)
+
+
 def test_ledger_charges_the_estimate_when_tokens_are_not_reported():
     p = plan(max_cost=1.0, est_input_tokens=100_000, est_output_tokens=10_000)
     led = guard.Ledger(p)
